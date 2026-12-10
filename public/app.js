@@ -21,6 +21,9 @@ const state = {
   selected: null,       // capa seleccionada
   qty: {},              // cantidades editadas en el resumen (por id de capa)
   shade: 0.45,
+  mode: 'piso',         // sección del catálogo: piso | muro | objeto
+  marking: null,        // {layer, kind, points, prevQuad, isNew} mientras se marcan las 4 esquinas
+  marked: {},           // área marcada por tipo (piso / muro), para reutilizarla al cambiar de producto
 };
 let layerSeq = 1;
 
@@ -106,9 +109,35 @@ async function loadCatalog() {
 }
 const catOf = (p) => state.catalog.byKey[p.cat];
 
-function visibleCategories() {
+function spaceCategories() {
   const all = $('#allCats').checked || !state.space;
   return state.catalog.categories.filter((c) => all || c.spaces.includes(state.space));
+}
+function visibleCategories() {
+  const ofMode = (cats) => cats.filter((c) => c.kind === state.mode);
+  const cats = ofMode(spaceCategories());
+  return cats.length ? cats : ofMode(state.catalog.categories);
+}
+const KIND_LABEL = { piso: 'Piso', muro: 'Pared' };
+
+function renderModes() {
+  document.querySelectorAll('#modeTabs button').forEach((b) => {
+    const on = b.dataset.mode === state.mode;
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on);
+  });
+}
+function setMode(mode) {
+  state.mode = mode;
+  $('#search').value = '';
+  renderModes(); renderTabs(); renderGrid();
+  const existing = state.layers.find((l) => l.type === 'superficie' && l.kind === mode);
+  if (existing) { state.selected = existing; renderLayers(); render(); }
+  if (!state.marking) {
+    setHint(mode === 'objeto'
+      ? 'Toca un producto para ponerlo en tu foto. Después lo puedes mover y cambiar de tamaño.'
+      : `Toca un ${mode === 'piso' ? 'piso' : 'recubrimiento'} para verlo en tu ${mode === 'piso' ? 'piso' : 'pared'}.`);
+  }
 }
 
 function renderTabs() {
@@ -133,7 +162,7 @@ function unitLabel(p) {
 
 function renderGrid() {
   const q = $('#search').value.trim().toLowerCase();
-  const allowed = new Set(visibleCategories().map((c) => c.key));
+  const allowed = new Set((q ? spaceCategories() : visibleCategories()).map((c) => c.key));
   let list = state.catalog.products.filter((p) => allowed.has(p.cat));
   if (q) list = list.filter((p) => (p.name + ' ' + catOf(p).label).toLowerCase().includes(q));
   else list = list.filter((p) => p.cat === state.cat);
@@ -195,19 +224,91 @@ async function applyProduct(p) {
     setHint('Arrastra el producto para moverlo. Usa el control de tamaño o el punto de la esquina para escalarlo.');
   } else {
     const tile = trimWhite(img, false);
+    if (state.marking && state.marking.kind === kind) {
+      // Cambió de producto mientras marca el área: solo actualizamos el producto.
+      Object.assign(state.marking.layer, { product: p, tile, tex: null });
+      sortLayers(); render(); renderLayers(); renderGrid(); updateRunning();
+      return;
+    }
+    if (state.marking) cancelMarking();
     let layer = state.selected && state.selected.kind === kind ? state.selected : state.layers.find((l) => l.kind === kind);
     if (layer) {
       layer.product = p; layer.tile = tile; layer.tex = null;
+      state.selected = layer;
+      setHint(`Listo: así se ve en tu ${kind === 'piso' ? 'piso' : 'pared'}. Toca otro producto para comparar, o "Marcar de nuevo" si el área no coincide.`);
     } else {
-      layer = { id: layerSeq++, type: 'superficie', kind, product: p, tile, quad: defaultQuad(kind), tex: null };
+      const known = state.marked[kind] || (state.sample ? defaultQuad(kind) : null);
+      layer = { id: layerSeq++, type: 'superficie', kind, product: p, tile, quad: known ? known.map((q) => q.slice()) : defaultQuad(kind), tex: null, scale: 1 };
       state.layers.push(layer);
+      state.selected = layer;
+      if (known) setHint(`Listo: así se ve en tu ${kind === 'piso' ? 'piso' : 'pared'}. Toca otro producto para comparar.`);
+      else startMarking(layer, true);
     }
-    state.selected = layer;
-    setHint(`Arrastra los 4 puntos para que el ${kind === 'piso' ? 'piso' : 'muro'} coincida con tu foto.`);
   }
   sortLayers();
   render(); renderLayers(); renderGrid(); updateRunning();
   if (window.innerWidth < 900) canvas.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+/* ---------- marcar el piso o la pared en la foto ---------- */
+function startMarking(layer, isNew = false) {
+  state.marking = { layer, kind: layer.kind, points: [], prevQuad: layer.quad.map((q) => q.slice()), isNew };
+  state.selected = layer;
+  updateMarkingUI();
+  render(); renderLayers();
+  canvas.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+function updateMarkingUI() {
+  const m = state.marking;
+  const bar = $('#markBar');
+  bar.hidden = !m;
+  canvas.classList.toggle('marking', !!m);
+  if (!m) return;
+  const what = m.kind === 'piso' ? 'tu piso' : 'la pared';
+  const n = m.points.length;
+  $('#markText').innerHTML = `<b>Toca las 4 esquinas de ${what}</b> en la foto (en cualquier orden). <span class="count">${n} de 4</span>`;
+  $('#markUndo').disabled = !n;
+  setHint(m.kind === 'piso'
+    ? 'Marca donde el piso toca las paredes o los muebles. Si algo tapa una esquina, márcala donde estaría.'
+    : 'Marca las esquinas de la parte de la pared que quieres cubrir (por ejemplo, de techo a piso).');
+}
+/** Ordena 4 puntos como sup-izq, sup-der, inf-der, inf-izq (para mapear la loseta en perspectiva). */
+function orderQuad(pts) {
+  const cx = pts.reduce((s, p) => s + p[0], 0) / 4, cy = pts.reduce((s, p) => s + p[1], 0) / 4;
+  const sorted = pts.slice().sort((a, b) => Math.atan2(a[1] - cy, a[0] - cx) - Math.atan2(b[1] - cy, b[0] - cx));
+  let start = 0;
+  sorted.forEach((p, i) => { if (p[0] + p[1] < sorted[start][0] + sorted[start][1]) start = i; });
+  return sorted.slice(start).concat(sorted.slice(0, start));
+}
+function addMarkPoint(pt) {
+  const m = state.marking;
+  m.points.push(pt);
+  if (m.points.length === 4) {
+    const quad = orderQuad(m.points);
+    Object.assign(m.layer, { quad, tex: m.layer.tex });
+    state.marked[m.kind] = quad.map((q) => q.slice());
+    state.marking = null;
+    updateMarkingUI();
+    setHint(`¡Listo! Así se ve en tu ${m.kind === 'piso' ? 'piso' : 'pared'}. Toca otros productos para comparar; puedes ajustar las esquinas arrastrando los puntos.`);
+    renderLayers(); updateRunning();
+  } else updateMarkingUI();
+  render();
+}
+function finishWithSuggested() {
+  const m = state.marking;
+  if (!m) return;
+  m.layer.quad = m.isNew ? defaultQuad(m.kind) : m.prevQuad;
+  state.marking = null;
+  updateMarkingUI();
+  setHint('Usamos un área aproximada. Arrastra los 4 puntos para ajustarla a tu foto.');
+  render(); renderLayers(); updateRunning();
+}
+function cancelMarking() {
+  const m = state.marking;
+  if (!m) return;
+  state.marking = null;
+  if (m.isNew) { removeLayer(m.layer); } else { m.layer.quad = m.prevQuad; render(); renderLayers(); }
+  updateMarkingUI();
 }
 
 function defaultObjectWidth(p) {
@@ -221,6 +322,7 @@ function sortLayers() {
 }
 
 function removeLayer(layer) {
+  if (state.marking && state.marking.layer === layer) { state.marking = null; updateMarkingUI(); }
   state.layers = state.layers.filter((l) => l !== layer);
   if (state.selected === layer) state.selected = null;
   delete state.qty[layer.id];
@@ -229,9 +331,9 @@ function removeLayer(layer) {
 
 function duplicateSurface(layer) {
   const copy = { ...layer, id: layerSeq++, quad: layer.quad.map(([x, y]) => [Math.min(1, x + 0.05), y]), tex: null };
-  state.layers.push(copy); state.selected = copy; sortLayers();
-  setHint('Se agregó otra superficie con el mismo producto. Acomoda sus puntos sobre la otra pared o zona.');
-  render(); renderLayers(); updateRunning();
+  state.layers.push(copy); sortLayers();
+  startMarking(copy, true);
+  updateRunning();
 }
 
 function renderLayers() {
@@ -240,7 +342,7 @@ function renderLayers() {
   state.layers.slice().reverse().forEach((l) => {
     const row = document.createElement('div');
     row.className = 'layer' + (l === state.selected ? ' sel' : '');
-    const what = l.type === 'objeto' ? catOf(l.product).label : (l.kind === 'piso' ? 'Piso' : 'Muro');
+    const what = l.type === 'objeto' ? catOf(l.product).label : KIND_LABEL[l.kind];
     row.innerHTML = `<img alt="" src="${l.product.img}"><div class="name"></div><div class="actions"></div>`;
     row.querySelector('.name').innerHTML = `<small>${what}</small>`;
     row.querySelector('.name').prepend(document.createTextNode(l.product.name));
@@ -255,7 +357,17 @@ function renderLayers() {
       actions.appendChild(button(l.keepBg ? 'Quitar fondo' : 'Con fondo', 'Si el recorte se ve mal (piezas blancas), muestra la foto con su fondo blanco',
         () => { l.keepBg = !l.keepBg; l.img = trimWhite(l.src, !l.keepBg); render(); renderLayers(); }));
     } else {
-      actions.appendChild(button('+ Otra zona', 'Usar el mismo producto en otra pared o zona', () => duplicateSurface(l)));
+      const r = document.createElement('input');
+      r.type = 'range'; r.min = 40; r.max = 250; r.value = Math.round((l.scale || 1) * 100);
+      r.title = 'Tamaño de la loseta en la foto';
+      r.oninput = () => { l.scale = r.value / 100; l.tex = null; render(); };
+      r.onclick = (e) => e.stopPropagation();
+      const lab = document.createElement('label');
+      lab.className = 'scale'; lab.textContent = 'Loseta';
+      lab.appendChild(r);
+      actions.appendChild(lab);
+      actions.appendChild(button('Marcar de nuevo', 'Volver a tocar las 4 esquinas', () => startMarking(l)));
+      actions.appendChild(button(l.kind === 'muro' ? '+ Otra pared' : '+ Otra zona', 'Usar el mismo producto en otra zona de la foto', () => duplicateSurface(l)));
     }
     actions.appendChild(button('Quitar', 'Quitar de la foto', () => removeLayer(l)));
     row.onclick = () => { state.selected = l; renderLayers(); render(); };
@@ -292,15 +404,39 @@ function render(opts = {}) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, W, H);
   ctx.drawImage(state.photo, 0, 0, W, H);
+  const m = state.marking;
   for (const l of state.layers) {
+    if (m && m.layer === l) continue; // se dibuja cuando termine de marcar
     if (l.type === 'superficie') drawSurface(l);
     else drawObject(l);
   }
-  if (!opts.clean && state.selected) drawSelection(state.selected);
+  if (m) drawMarking(m);
+  else if (!opts.clean && state.selected) drawSelection(state.selected);
+}
+
+function drawMarking(m) {
+  const W = canvas.width, H = canvas.height, hs = handleSize();
+  const pts = m.points.map(([x, y]) => [x * W, y * H]);
+  ctx.save();
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.fillRect(0, 0, W, H);
+  if (pts.length > 1) {
+    ctx.beginPath(); pts.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y)));
+    if (pts.length >= 3) { ctx.closePath(); ctx.fillStyle = 'rgba(45,212,191,0.25)'; ctx.fill(); }
+    ctx.lineWidth = hs / 3; ctx.strokeStyle = '#2dd4bf'; ctx.setLineDash([hs, hs / 1.5]); ctx.stroke(); ctx.setLineDash([]);
+  }
+  pts.forEach(([x, y], i) => {
+    dot(x, y, hs * 1.1);
+    ctx.fillStyle = '#0f766e'; ctx.font = `bold ${hs * 1.2}px system-ui, sans-serif`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(String(i + 1), x, y + 1);
+  });
+  ctx.restore();
 }
 
 function buildTexture(layer) {
-  const [mw, mh] = surfaceSize(layer.kind);
+  const [mw0, mh0] = surfaceSize(layer.kind);
+  const k = 1 / (layer.scale || 1); // escala > 1 = losetas más grandes en la foto
+  const mw = mw0 * k, mh = mh0 * k;
   const fallback = layer.kind === 'piso' ? [60, 60] : [30, 60];
   let [ta, tb] = layer.product.tile || fallback;
   // Orientación: el lado largo de la loseta a lo largo del ancho de la superficie (formato horizontal).
@@ -458,6 +594,11 @@ let drag = null;
 canvas.addEventListener('pointerdown', (e) => {
   if (!state.photo) return;
   const p = toCanvas(e), W = canvas.width, H = canvas.height, tol = handleSize() * 1.8;
+  if (state.marking) {
+    e.preventDefault();
+    addMarkPoint([Math.max(0, Math.min(1, p[0] / W)), Math.max(0, Math.min(1, p[1] / H))]);
+    return;
+  }
   const sel = state.selected;
   // 1) Puntos de la capa seleccionada.
   if (sel && sel.type === 'superficie') {
@@ -489,7 +630,10 @@ canvas.addEventListener('pointermove', (e) => {
   if (!drag) return;
   const p = toCanvas(e), W = canvas.width, H = canvas.height;
   const clamp = (v) => Math.max(-0.2, Math.min(1.2, v));
-  if (drag.mode === 'corner') drag.layer.quad[drag.k] = [clamp(p[0] / W), clamp(p[1] / H)];
+  if (drag.mode === 'corner') {
+    drag.layer.quad[drag.k] = [clamp(p[0] / W), clamp(p[1] / H)];
+    state.marked[drag.layer.kind] = drag.layer.quad.map((q) => q.slice());
+  }
   else if (drag.mode === 'move') { drag.layer.x = (p[0] - drag.ox) / W; drag.layer.y = (p[1] - drag.oy) / H; }
   else if (drag.mode === 'scale') { drag.layer.w = Math.max(0.03, Math.min(1.2, 2 * Math.abs(p[0] - drag.cx) / W)); }
   else return;
@@ -560,7 +704,7 @@ function renderSummary() {
   ls.forEach((x) => {
     const tr = document.createElement('tr');
     const isSurf = x.l.type === 'superficie';
-    const label = isSurf ? (x.l.kind === 'piso' ? 'Piso' : 'Muro') : catOf(x.p).label;
+    const label = isSurf ? KIND_LABEL[x.l.kind] : catOf(x.p).label;
     tr.innerHTML = `
       <td><div class="pcell"><img alt="" src="${x.p.img}"><div><a target="_blank" rel="noopener"></a><small>${label} · SKU ${x.p.sku}</small></div></div></td>
       <td><input type="number" min="0" step="${isSurf ? 0.1 : 1}" value="${x.qty}"> ${isSurf ? 'm²' : ''}
@@ -585,7 +729,8 @@ function go(step) {
   [1, 2, 3].forEach((n) => ($('#step' + n).hidden = n !== step));
   document.querySelectorAll('#steps li').forEach((li) => li.classList.toggle('active', +li.dataset.step === step));
   window.scrollTo(0, 0);
-  if (step === 2) { renderTabs(); renderGrid(); render(); renderLayers(); updateRunning(); }
+  if (step === 2) { renderModes(); renderTabs(); renderGrid(); render(); renderLayers(); updateRunning(); }
+  else if (state.marking) cancelMarking();
   if (step === 3) renderSummary();
 }
 
@@ -601,6 +746,7 @@ function setPhoto(img, sample) {
   const prev = $('#photoPreview');
   prev.src = img instanceof HTMLCanvasElement ? img.toDataURL('image/jpeg', 0.85) : img.src;
   prev.hidden = false; $('#photoEmpty').hidden = true;
+  state.marked = {};
   state.layers.forEach((l) => { if (l.type === 'superficie') l.quad = defaultQuad(l.kind); });
   setupCanvas();
 }
@@ -742,6 +888,11 @@ function init() {
     if (!errs.length) go(2);
   };
   $('#search').oninput = renderGrid;
+  document.querySelectorAll('#modeTabs button').forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
+  $('#markUndo').onclick = () => { if (state.marking) { state.marking.points.pop(); updateMarkingUI(); render(); } };
+  $('#markSkip').onclick = finishWithSuggested;
+  $('#markCancel').onclick = cancelMarking;
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && state.marking) cancelMarking(); });
   $('#allCats').onchange = () => { renderTabs(); renderGrid(); };
   $('#shadeRange').oninput = (e) => { state.shade = e.target.value / 100; render(); };
   $('#back1').onclick = () => go(1);

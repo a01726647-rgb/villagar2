@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Villagar · Remodela tu espacio</title>
   <meta name="claude:search" content="App para remodelar interiores: tomas una foto de tu espacio, escribes sus medidas y eliges pisos, muros, lavabos, sanitarios, espejos y grifería del catálogo de Gilsa. Los productos se ven sobre tu foto en perspectiva y al final aparece la cotización total en pesos. Visualizador de remodelación tipo decorador virtual.">
-  <link rel="stylesheet" href="styles.css?v=4">
+  <link rel="stylesheet" href="styles.css?v=6">
 </head>
 <body>
   <header class="topbar">
@@ -79,14 +79,27 @@
             <input type="range" id="shadeRange" min="0" max="100" value="45">
           </label>
         </div>
+        <div class="markbar" id="markBar" hidden>
+          <p id="markText"></p>
+          <div class="row">
+            <button class="btn tiny" id="markUndo" type="button">↶ Deshacer punto</button>
+            <button class="btn tiny" id="markSkip" type="button">Usar área sugerida</button>
+            <button class="btn tiny" id="markCancel" type="button">Cancelar</button>
+          </div>
+        </div>
         <div class="canvas-wrap"><canvas id="canvas"></canvas></div>
-        <p class="hint" id="hint">Elige un producto del catálogo para verlo en tu foto.</p>
+        <p class="hint" id="hint">Elige Piso, Pared o Muebles y toca un producto para verlo en tu foto.</p>
         <div class="layers" id="layers"></div>
       </section>
 
       <aside class="catalog card">
         <div class="catalog-head">
           <h2>Catálogo Gilsa</h2>
+          <div class="modes" id="modeTabs" role="group" aria-label="¿Qué quieres cambiar?">
+            <button type="button" data-mode="piso" class="on" aria-pressed="true"><b>Piso</b><small>Porcelánico, cerámico, vinílico, laminado</small></button>
+            <button type="button" data-mode="muro" aria-pressed="false"><b>Pared</b><small>Azulejo, porcelánico, brick, piedra</small></button>
+            <button type="button" data-mode="objeto" aria-pressed="false"><b>Muebles y más</b><small>Lavabos, sanitarios, espejos, grifería</small></button>
+          </div>
           <input type="search" id="search" placeholder="Buscar (ej. mármol, negro, Moen)…">
           <label class="small muted"><input type="checkbox" id="allCats"> Mostrar todas las categorías</label>
         </div>
@@ -129,6 +142,6 @@
     </section>
   </main>
 
-  <script src="app.js?v=4"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>
