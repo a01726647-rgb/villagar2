@@ -15,7 +15,7 @@ La app es un sitio estático (todo vive en `public/`), así que se publica con G
 
 1. En el repositorio: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
 2. Cada push a `main` publica la app con el workflow `.github/workflows/pages.yml` (también se puede correr a mano desde la pestaña **Actions**).
-3. Queda en **https://a01727481-hub.github.io/villagar/**
+3. Queda en **https://a01726647-rgb.github.io/villagar2/**
 
 ## Cómo correrla en tu computadora
 

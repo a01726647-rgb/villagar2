@@ -638,8 +638,15 @@ function sampleRoom() {
   return c;
 }
 
+let downloads = null;
 function init() {
   readDims();
+  if (window.claude && typeof window.claude.use === 'function') {
+    // Visor de Claude: no permite imprimir; la descarga se muestra solo si el visor la habilita.
+    $('#printBtn').hidden = true;
+    $('#downloadBtn').hidden = true;
+    window.claude.use('downloads').then((d) => { downloads = d; $('#downloadBtn').hidden = !d; }).catch(() => {});
+  }
   $('#cameraInput').onchange = onFile;
   $('#fileInput').onchange = onFile;
   $('#sampleBtn').onclick = () => setPhoto(sampleRoom(), true);
@@ -668,8 +675,18 @@ function init() {
   $('#back2').onclick = () => go(2);
   $('#wasteChk').onchange = renderSummaryTableOnly;
   $('#printBtn').onclick = () => window.print();
-  $('#downloadBtn').onclick = () => {
+  $('#downloadBtn').onclick = async () => {
     if (!state.finalImage) return;
+    if (downloads) {
+      // Dentro del visor de Claude las descargas pasan por su capacidad "downloads".
+      try {
+        const blob = await (await fetch(state.finalImage)).blob();
+        await downloads.save({ filename: 'mi-remodelacion.jpg', data: blob });
+      } catch (e) {
+        if (e && e.code !== 'declined') $('#downloadBtn').textContent = 'Mantén presionada la imagen para guardarla';
+      }
+      return;
+    }
     const a = document.createElement('a'); a.href = state.finalImage; a.download = 'mi-remodelacion.jpg'; a.click();
   };
   document.querySelectorAll('#steps li').forEach((li) => (li.onclick = () => {
