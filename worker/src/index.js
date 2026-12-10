@@ -1,9 +1,13 @@
 // Worker de Cloudflare: reenvía la petición de la app a Gemini agregando la clave secreta.
 // No guarda fotos ni registros. El modelo se fija aquí para que nadie pueda pedir uno más caro.
+const DEFAULT_MODEL = 'gemini-2.5-flash-image';
+const DEFAULT_ORIGINS = 'https://a01726647-rgb.github.io,http://localhost:3000';
+
 export default {
   async fetch(request, env) {
+    const MODEL = env.MODEL || DEFAULT_MODEL;
     const origin = request.headers.get('Origin') || '';
-    const allowed = (env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).includes(origin);
+    const allowed = (env.ALLOWED_ORIGINS || DEFAULT_ORIGINS).split(',').map((s) => s.trim()).includes(origin);
     const cors = {
       'Access-Control-Allow-Origin': allowed ? origin : 'null',
       'Access-Control-Allow-Methods': 'POST, OPTIONS',
@@ -14,6 +18,7 @@ export default {
     const json = (status, message) =>
       new Response(JSON.stringify({ error: { message } }), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 
+    if (!env.GEMINI_API_KEY) return json(500, 'Falta guardar GEMINI_API_KEY en el Worker');
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     if (!allowed) return json(403, 'Origen no permitido');
     if (request.method !== 'POST') return json(405, 'Usa POST');
@@ -27,7 +32,7 @@ export default {
       if (!success) return json(429, 'Demasiadas fotos seguidas; espera un minuto');
     }
 
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${env.MODEL}:generateContent`;
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`;
     const r = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
