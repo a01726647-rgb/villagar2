@@ -18,10 +18,10 @@ export default {
     const json = (status, message) =>
       new Response(JSON.stringify({ error: { message } }), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 
-    if (!env.GEMINI_API_KEY) return json(500, 'Falta guardar GEMINI_API_KEY en el Worker');
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     if (!allowed) return json(403, 'Origen no permitido');
     if (request.method !== 'POST') return json(405, 'Usa POST');
+    if (!env.GEMINI_API_KEY) return json(500, 'Falta guardar GEMINI_API_KEY en el Worker');
     const len = +request.headers.get('Content-Length') || 0;
     if (!len || len > 10_000_000) return json(413, 'La foto es demasiado grande');
 
