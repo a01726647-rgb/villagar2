@@ -605,47 +605,84 @@ function setPhoto(img, sample) {
   setupCanvas();
 }
 
+function photoError(msg) {
+  $('#step1Error').hidden = !msg;
+  $('#step1Error').textContent = msg || '';
+}
+const DROP_HELP = 'No pudimos leer la foto que arrastraste (WhatsApp y otras páginas a veces no dejan pasar la imagen). ' +
+  'Haz clic derecho sobre la foto, elige "Copiar imagen" y aquí presiona Ctrl+V (⌘V en Mac). También puedes guardarla y usar "Subir de la galería".';
+
 function loadPhotoFile(f) {
   if (!f) return;
-  if (!/^image\//.test(f.type)) {
-    $('#step1Error').hidden = false;
-    $('#step1Error').textContent = 'Ese archivo no es una imagen. Usa una foto JPG, PNG o similar.';
-    return;
-  }
-  $('#step1Error').hidden = true;
+  // Algunos archivos (p. ej. de WhatsApp) llegan sin tipo: si no dice que es otra cosa, intentamos abrirlo.
+  if (f.type && !/^image\//.test(f.type)) { photoError('Ese archivo no es una imagen. Usa una foto JPG, PNG o similar.'); return; }
+  photoError('');
   const url = URL.createObjectURL(f);
   const img = new Image();
   img.onload = () => setPhoto(img, false);
-  img.onerror = () => {
-    $('#step1Error').hidden = false;
-    $('#step1Error').textContent = 'No pudimos abrir esa imagen. Prueba con otra foto (JPG o PNG).';
-  };
+  img.onerror = () => photoError('No pudimos abrir esa imagen. Prueba con otra foto (JPG o PNG).');
   img.src = url;
 }
 function onFile(e) { loadPhotoFile(e.target.files[0]); e.target.value = ''; }
 
-/** Arrastrar y soltar una foto sobre el recuadro (o en cualquier parte del paso 1). */
+/** Cuando se arrastra una imagen desde otra página (WhatsApp Web, Google, etc.) llega una URL, no un archivo. */
+function imageUrlFromDrop(dt) {
+  const uri = (dt.getData('text/uri-list') || '').split('\n').map((x) => x.trim()).find((x) => x && !x.startsWith('#'));
+  const html = dt.getData('text/html');
+  const m = html && html.match(/<img[^>]+src=["']([^"']+)["']/i);
+  return (m && m[1]) || uri || '';
+}
+async function loadPhotoFromUrl(url) {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(res.status);
+    const blob = await res.blob();
+    if (!blob.type.startsWith('image/')) throw new Error('no es imagen');
+    loadPhotoFile(new File([blob], 'foto', { type: blob.type }));
+  } catch {
+    photoError(DROP_HELP);
+  }
+}
+
+/** Arrastrar y soltar (o pegar) una foto en el paso 1. */
 function setupDrop() {
   const box = $('#photoDrop');
-  const hasFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+  const isDrag = (e) => e.dataTransfer && [...e.dataTransfer.types].some((t) => t === 'Files' || t === 'text/uri-list' || t === 'text/html');
+  const onStep1 = () => !$('#step1').hidden;
   let depth = 0;
   document.addEventListener('dragenter', (e) => {
-    if (!hasFiles(e) || $('#step1').hidden) return;
+    if (!isDrag(e) || !onStep1()) return;
     depth++; box.classList.add('dragover');
   });
   document.addEventListener('dragleave', (e) => {
-    if (!hasFiles(e)) return;
+    if (!isDrag(e)) return;
     depth = Math.max(0, depth - 1);
     if (!depth) box.classList.remove('dragover');
   });
-  document.addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
+  document.addEventListener('dragover', (e) => { if (isDrag(e) && onStep1()) e.preventDefault(); });
   document.addEventListener('drop', (e) => {
-    if (!hasFiles(e)) return;
+    if (!isDrag(e) || !onStep1()) return;
     e.preventDefault(); // evita que el navegador abra la imagen en otra pestaña
     depth = 0; box.classList.remove('dragover');
-    if (!$('#step1').hidden) loadPhotoFile(e.dataTransfer.files[0]);
+    const dt = e.dataTransfer;
+    const file = [...dt.files].find((f) => !f.type || f.type.startsWith('image/')) || dt.files[0];
+    if (file) return loadPhotoFile(file);
+    const url = imageUrlFromDrop(dt);
+    if (url) return loadPhotoFromUrl(url);
+    photoError(DROP_HELP);
   });
-  // Tocar el recuadro vacío también abre el selector de archivos.
+  // Pegar una imagen copiada (WhatsApp: clic derecho → Copiar imagen, luego Ctrl+V / ⌘V).
+  document.addEventListener('paste', (e) => {
+    if (!onStep1() || !e.clipboardData) return;
+    const item = [...e.clipboardData.items].find((i) => i.kind === 'file' && i.type.startsWith('image/'));
+    if (item) { e.preventDefault(); loadPhotoFile(item.getAsFile()); return; }
+    const t = e.target;
+    if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA')) return; // pegar texto en las medidas
+    const html = e.clipboardData.getData('text/html');
+    const m = html && html.match(/<img[^>]+src=["']([^"']+)["']/i);
+    if (m) { e.preventDefault(); loadPhotoFromUrl(m[1]); }
+  });
+  // Tocar el recuadro también abre el selector de archivos.
   box.addEventListener('click', () => $('#fileInput').click());
   box.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#fileInput').click(); } });
 }
