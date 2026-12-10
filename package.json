@@ -1,0 +1,11 @@
+{
+  "name": "villagar",
+  "version": "1.0.0",
+  "description": "Web app para remodelar interiores: toma una foto, elige productos de Gilsa, ve cómo quedaría y cuánto cuesta.",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "catalogo": "python3 scripts/build_catalog.py"
+  },
+  "engines": { "node": ">=18" }
+}

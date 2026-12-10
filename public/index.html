@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Villagar · Remodela tu espacio</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">Villagar <span>· Remodela tu espacio</span></div>
+    <ol class="steps" id="steps">
+      <li data-step="1" class="active"><b>1</b> Tu espacio</li>
+      <li data-step="2"><b>2</b> Elige productos</li>
+      <li data-step="3"><b>3</b> Resumen</li>
+    </ol>
+  </header>
+
+  <!-- PASO 1 -->
+  <main id="step1" class="step">
+    <section class="card narrow">
+      <h1>Empecemos con tu espacio</h1>
+      <p class="muted">Toma una foto del lugar que quieres remodelar y dinos sus medidas. Con eso te mostramos cómo se vería con productos de Gilsa y cuánto costaría.</p>
+
+      <h2>1. Foto del espacio</h2>
+      <div class="photo-drop" id="photoDrop">
+        <img id="photoPreview" alt="" hidden>
+        <div id="photoEmpty" class="photo-empty">
+          <p>Aún no hay foto</p>
+        </div>
+      </div>
+      <div class="row wrap">
+        <label class="btn primary">
+          📷 Tomar foto
+          <input type="file" id="cameraInput" accept="image/*" capture="environment" hidden>
+        </label>
+        <label class="btn">
+          🖼️ Subir de la galería
+          <input type="file" id="fileInput" accept="image/*" hidden>
+        </label>
+        <button class="btn ghost" id="sampleBtn" type="button">Usar foto de ejemplo</button>
+      </div>
+
+      <h2>2. ¿Qué espacio es?</h2>
+      <div class="chips" id="spaceChips">
+        <button type="button" data-space="bano">🛁 Baño</button>
+        <button type="button" data-space="cocina">🍳 Cocina</button>
+        <button type="button" data-space="sala">🛋️ Sala / comedor</button>
+        <button type="button" data-space="recamara">🛏️ Recámara</button>
+        <button type="button" data-space="exterior">🌿 Terraza / exterior</button>
+      </div>
+
+      <h2>3. Medidas aproximadas</h2>
+      <div class="dims">
+        <label>Largo <span><input type="number" id="dimL" min="0.5" step="0.1" value="3"> m</span></label>
+        <label>Ancho <span><input type="number" id="dimW" min="0.5" step="0.1" value="2.5"> m</span></label>
+        <label>Alto <span><input type="number" id="dimH" min="1.5" step="0.1" value="2.4"> m</span></label>
+      </div>
+      <p class="muted small" id="areaInfo"></p>
+
+      <p class="error" id="step1Error" hidden></p>
+      <div class="row end">
+        <button class="btn primary big" id="toStep2" type="button">Ver productos →</button>
+      </div>
+    </section>
+  </main>
+
+  <!-- PASO 2 -->
+  <main id="step2" class="step" hidden>
+    <div class="editor">
+      <section class="stage card">
+        <div class="stage-head">
+          <h2>Así se vería tu espacio</h2>
+          <label class="small muted shade">Conservar luz y sombras
+            <input type="range" id="shadeRange" min="0" max="100" value="45">
+          </label>
+        </div>
+        <div class="canvas-wrap"><canvas id="canvas"></canvas></div>
+        <p class="hint" id="hint">Elige un producto del catálogo para verlo en tu foto.</p>
+        <div class="layers" id="layers"></div>
+      </section>
+
+      <aside class="catalog card">
+        <div class="catalog-head">
+          <h2>Catálogo Gilsa</h2>
+          <input type="search" id="search" placeholder="Buscar (ej. mármol, negro, Moen)…">
+          <label class="small muted"><input type="checkbox" id="allCats"> Mostrar todas las categorías</label>
+        </div>
+        <div class="tabs" id="catTabs"></div>
+        <div class="grid" id="productGrid"></div>
+        <p class="muted small source" id="catalogSource"></p>
+      </aside>
+    </div>
+    <footer class="bottombar">
+      <button class="btn" id="back1" type="button">← Cambiar foto o medidas</button>
+      <div class="running" id="runningTotal"></div>
+      <button class="btn primary big" id="toStep3" type="button">Ver resumen y precio →</button>
+    </footer>
+  </main>
+
+  <!-- PASO 3 -->
+  <main id="step3" class="step" hidden>
+    <section class="card summary">
+      <div class="summary-head">
+        <h1>Tu remodelación</h1>
+        <div class="row wrap no-print">
+          <button class="btn" id="downloadBtn" type="button">⬇️ Descargar imagen</button>
+          <button class="btn" id="printBtn" type="button">🖨️ Imprimir / PDF</button>
+        </div>
+      </div>
+      <img id="finalImage" alt="Vista de tu espacio con los productos elegidos">
+      <p class="muted small" id="summaryMeta"></p>
+      <label class="small no-print"><input type="checkbox" id="wasteChk" checked> Incluir 10% extra de material por cortes y desperdicio (pisos y muros)</label>
+      <div class="table-wrap">
+        <table id="summaryTable">
+          <thead><tr><th>Producto</th><th>Cantidad</th><th>Precio unitario</th><th>Subtotal</th></tr></thead>
+          <tbody></tbody>
+          <tfoot><tr><td colspan="3">Total estimado</td><td id="grandTotal"></td></tr></tfoot>
+        </table>
+      </div>
+      <p class="muted small" id="priceNote"></p>
+      <div class="row no-print">
+        <button class="btn" id="back2" type="button">← Seguir eligiendo</button>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,689 @@
+'use strict';
+/* Villagar · Remodela tu espacio
+ * Paso 1: foto + tipo de espacio + medidas.
+ * Paso 2: catálogo de Gilsa; los pisos y muros se proyectan en perspectiva sobre la foto
+ *         y los muebles/accesorios se colocan como recortes que se pueden mover y escalar.
+ * Paso 3: imagen final + cotización.
+ */
+
+const $ = (s) => document.querySelector(s);
+const fmt = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
+const fmtNum = (n, d = 2) => n.toLocaleString('es-MX', { maximumFractionDigits: d });
+
+const state = {
+  photo: null,          // HTMLImageElement | HTMLCanvasElement
+  sample: false,
+  space: null,
+  dims: { l: 3, w: 2.5, h: 2.4 },
+  catalog: null,
+  cat: null,            // categoría activa
+  layers: [],           // capas en la foto
+  selected: null,       // capa seleccionada
+  qty: {},              // cantidades editadas en el resumen (por id de capa)
+  shade: 0.45,
+};
+let layerSeq = 1;
+
+/* ---------- utilidades de imágenes ---------- */
+const imgCache = new Map();
+function proxied(url) { return '/img?u=' + encodeURIComponent(url); }
+function loadImage(url) {
+  if (imgCache.has(url)) return imgCache.get(url);
+  const p = new Promise((resolve, reject) => {
+    const tryLoad = (src, cors, onFail) => {
+      const im = new Image();
+      if (cors) im.crossOrigin = 'anonymous';
+      im.onload = () => resolve(im);
+      im.onerror = onFail;
+      im.src = src;
+    };
+    // Primero por el proxy (permite procesar y exportar); si no hay servidor, directo.
+    tryLoad(proxied(url), true, () => tryLoad(url, false, () => reject(new Error('No se pudo cargar ' + url))));
+  });
+  imgCache.set(url, p);
+  return p;
+}
+function canRead(canvas) {
+  try { canvas.getContext('2d').getImageData(0, 0, 1, 1); return true; } catch { return false; }
+}
+
+/** Recorta el borde blanco de la foto del producto (las fotos de Gilsa son sobre fondo blanco). */
+function trimWhite(img, removeBg) {
+  const c = document.createElement('canvas');
+  c.width = img.naturalWidth || img.width; c.height = img.naturalHeight || img.height;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0);
+  if (!canRead(c)) return c;
+  const { width: W, height: H } = c;
+  const data = ctx.getImageData(0, 0, W, H);
+  const px = data.data;
+  const isWhite = (i, t = 236) => px[i] > t && px[i + 1] > t && px[i + 2] > t;
+
+  if (removeBg) {
+    // Relleno desde los bordes: solo el blanco conectado al borde se vuelve transparente.
+    const seen = new Uint8Array(W * H);
+    const stack = [];
+    for (let x = 0; x < W; x++) { stack.push(x, (H - 1) * W + x); }
+    for (let y = 0; y < H; y++) { stack.push(y * W, y * W + W - 1); }
+    while (stack.length) {
+      const p = stack.pop();
+      if (seen[p]) continue;
+      seen[p] = 1;
+      if (!isWhite(p * 4, 249)) continue;
+      px[p * 4 + 3] = 0;
+      const x = p % W, y = (p / W) | 0;
+      if (x > 0) stack.push(p - 1); if (x < W - 1) stack.push(p + 1);
+      if (y > 0) stack.push(p - W); if (y < H - 1) stack.push(p + W);
+    }
+    // Suavizar el borde: píxeles opacos casi blancos junto a transparentes quedan semitransparentes.
+    for (let p = 0; p < W * H; p++) {
+      if (px[p * 4 + 3] === 0) continue;
+      const x = p % W, y = (p / W) | 0;
+      const nb = (x > 0 && !px[(p - 1) * 4 + 3]) || (x < W - 1 && !px[(p + 1) * 4 + 3]) ||
+                 (y > 0 && !px[(p - W) * 4 + 3]) || (y < H - 1 && !px[(p + W) * 4 + 3]);
+      if (nb) px[p * 4 + 3] = 150;
+    }
+    ctx.putImageData(data, 0, 0);
+  }
+  // Caja que contiene el producto.
+  let x0 = W, y0 = H, x1 = -1, y1 = -1;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = (y * W + x) * 4;
+    const keep = removeBg ? px[i + 3] > 0 : !isWhite(i);
+    if (keep) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  }
+  if (x1 < 0) return c;
+  const out = document.createElement('canvas');
+  out.width = x1 - x0 + 1; out.height = y1 - y0 + 1;
+  out.getContext('2d').drawImage(c, x0, y0, out.width, out.height, 0, 0, out.width, out.height);
+  return out;
+}
+
+/* ---------- catálogo ---------- */
+async function loadCatalog() {
+  const res = await fetch('data/catalog.json');
+  state.catalog = await res.json();
+  const byKey = {};
+  state.catalog.categories.forEach((c) => (byKey[c.key] = c));
+  state.catalog.byKey = byKey;
+  const d = new Date(state.catalog.updated + 'T12:00:00');
+  $('#catalogSource').innerHTML = `Productos y precios de referencia tomados de <a href="${state.catalog.source}" target="_blank" rel="noopener">gilsa.com</a> el ${d.toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' })}.`;
+}
+const catOf = (p) => state.catalog.byKey[p.cat];
+
+function visibleCategories() {
+  const all = $('#allCats').checked || !state.space;
+  return state.catalog.categories.filter((c) => all || c.spaces.includes(state.space));
+}
+
+function renderTabs() {
+  const cats = visibleCategories();
+  if (!cats.find((c) => c.key === state.cat)) state.cat = cats[0]?.key;
+  const tabs = $('#catTabs');
+  tabs.innerHTML = '';
+  cats.forEach((c) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = c.label;
+    b.className = c.key === state.cat ? 'on' : '';
+    b.onclick = () => { state.cat = c.key; $('#search').value = ''; renderTabs(); renderGrid(); };
+    tabs.appendChild(b);
+  });
+}
+
+function unitLabel(p) {
+  const kind = catOf(p).kind;
+  if (kind === 'objeto') return 'pieza';
+  return p.m2PerBox ? `caja (${fmtNum(p.m2PerBox)} m²)` : 'm²';
+}
+
+function renderGrid() {
+  const q = $('#search').value.trim().toLowerCase();
+  const allowed = new Set(visibleCategories().map((c) => c.key));
+  let list = state.catalog.products.filter((p) => allowed.has(p.cat));
+  if (q) list = list.filter((p) => (p.name + ' ' + catOf(p).label).toLowerCase().includes(q));
+  else list = list.filter((p) => p.cat === state.cat);
+  const picked = new Set(state.layers.map((l) => l.product.id));
+  const grid = $('#productGrid');
+  grid.innerHTML = '';
+  if (!list.length) { grid.innerHTML = '<p class="muted">No encontramos productos con esa búsqueda.</p>'; return; }
+  const frag = document.createDocumentFragment();
+  list.forEach((p) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'prod' + (picked.has(p.id) ? ' picked' : '');
+    b.title = p.name;
+    b.innerHTML = `<img loading="lazy" alt="" src="${p.img}"><div class="info"><div class="pname"></div><div class="price">${fmt.format(p.price)} <small>/ ${unitLabel(p)}</small></div></div>`;
+    b.querySelector('.pname').textContent = p.name;
+    b.onclick = () => applyProduct(p);
+    frag.appendChild(b);
+  });
+  grid.appendChild(frag);
+}
+
+/* ---------- capas ---------- */
+const canvas = $('#canvas');
+const ctx = canvas.getContext('2d');
+
+function defaultQuad(kind) {
+  if (state.sample) {
+    return kind === 'piso'
+      ? [[0.25, 0.6], [0.75, 0.6], [1, 1], [0, 1]]
+      : [[0.25, 0.16], [0.75, 0.16], [0.75, 0.6], [0.25, 0.6]];
+  }
+  return kind === 'piso'
+    ? [[0.15, 0.7], [0.85, 0.7], [1, 1], [0, 1]]
+    : [[0.15, 0.08], [0.85, 0.08], [0.85, 0.66], [0.15, 0.66]];
+}
+
+function surfaceSize(kind) {
+  const { l, w, h } = state.dims;
+  return kind === 'piso' ? [l, w] : [l, h];
+}
+
+async function applyProduct(p) {
+  const kind = catOf(p).kind;
+  setHint('Cargando ' + p.name + '…');
+  let img;
+  try { img = await loadImage(p.img); } catch (e) { setHint('No se pudo cargar la imagen del producto.'); return; }
+
+  if (kind === 'objeto') {
+    const cut = trimWhite(img, true);
+    const sel = state.selected;
+    // Si hay un objeto seleccionado de la misma categoría, lo reemplazamos (para comparar opciones).
+    if (sel && sel.type === 'objeto' && sel.product.cat === p.cat) {
+      Object.assign(sel, { product: p, src: img, img: sel.keepBg ? trimWhite(img, false) : cut });
+    } else {
+      const layer = { id: layerSeq++, type: 'objeto', product: p, src: img, img: cut, x: 0.5, y: 0.62, w: defaultObjectWidth(p) };
+      state.layers.push(layer);
+      state.selected = layer;
+    }
+    setHint('Arrastra el producto para moverlo. Usa el control de tamaño o el punto de la esquina para escalarlo.');
+  } else {
+    const tile = trimWhite(img, false);
+    let layer = state.selected && state.selected.kind === kind ? state.selected : state.layers.find((l) => l.kind === kind);
+    if (layer) {
+      layer.product = p; layer.tile = tile; layer.tex = null;
+    } else {
+      layer = { id: layerSeq++, type: 'superficie', kind, product: p, tile, quad: defaultQuad(kind), tex: null };
+      state.layers.push(layer);
+    }
+    state.selected = layer;
+    setHint(`Arrastra los 4 puntos para que el ${kind === 'piso' ? 'piso' : 'muro'} coincida con tu foto.`);
+  }
+  sortLayers();
+  render(); renderLayers(); renderGrid(); updateRunning();
+  if (window.innerWidth < 900) canvas.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function defaultObjectWidth(p) {
+  return ({ 'muebles-bano': 0.3, sanitarios: 0.2, lavabos: 0.22, espejos: 0.22, tarjas: 0.28, 'paneles-acusticos': 0.1,
+    'griferia-lavabo': 0.08, 'griferia-cocina': 0.1, 'griferia-regadera': 0.12, 'accesorios-bano': 0.08 })[p.cat] || 0.2;
+}
+
+function sortLayers() {
+  const order = (l) => (l.type === 'objeto' ? 2 : l.kind === 'muro' ? 1 : 0);
+  state.layers.sort((a, b) => order(a) - order(b));
+}
+
+function removeLayer(layer) {
+  state.layers = state.layers.filter((l) => l !== layer);
+  if (state.selected === layer) state.selected = null;
+  delete state.qty[layer.id];
+  render(); renderLayers(); renderGrid(); updateRunning();
+}
+
+function duplicateSurface(layer) {
+  const copy = { ...layer, id: layerSeq++, quad: layer.quad.map(([x, y]) => [Math.min(1, x + 0.05), y]), tex: null };
+  state.layers.push(copy); state.selected = copy; sortLayers();
+  setHint('Se agregó otra superficie con el mismo producto. Acomoda sus puntos sobre la otra pared o zona.');
+  render(); renderLayers(); updateRunning();
+}
+
+function renderLayers() {
+  const box = $('#layers');
+  box.innerHTML = '';
+  state.layers.slice().reverse().forEach((l) => {
+    const row = document.createElement('div');
+    row.className = 'layer' + (l === state.selected ? ' sel' : '');
+    const what = l.type === 'objeto' ? catOf(l.product).label : (l.kind === 'piso' ? 'Piso' : 'Muro');
+    row.innerHTML = `<img alt="" src="${l.product.img}"><div class="name"></div><div class="actions"></div>`;
+    row.querySelector('.name').innerHTML = `<small>${what}</small>`;
+    row.querySelector('.name').prepend(document.createTextNode(l.product.name));
+    const actions = row.querySelector('.actions');
+    if (l.type === 'objeto') {
+      const r = document.createElement('input');
+      r.type = 'range'; r.min = 3; r.max = 80; r.value = Math.round(l.w * 100); r.title = 'Tamaño';
+      r.oninput = () => { l.w = r.value / 100; render(); };
+      r.onclick = (e) => e.stopPropagation();
+      actions.appendChild(r);
+      actions.appendChild(button('↔', 'Voltear', () => { l.flip = !l.flip; render(); }));
+      actions.appendChild(button(l.keepBg ? 'Quitar fondo' : 'Con fondo', 'Si el recorte se ve mal (piezas blancas), muestra la foto con su fondo blanco',
+        () => { l.keepBg = !l.keepBg; l.img = trimWhite(l.src, !l.keepBg); render(); renderLayers(); }));
+    } else {
+      actions.appendChild(button('+ Otra zona', 'Usar el mismo producto en otra pared o zona', () => duplicateSurface(l)));
+    }
+    actions.appendChild(button('Quitar', 'Quitar de la foto', () => removeLayer(l)));
+    row.onclick = () => { state.selected = l; renderLayers(); render(); };
+    box.appendChild(row);
+  });
+}
+function button(text, title, fn) {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'btn tiny'; b.textContent = text; b.title = title;
+  b.onclick = (e) => { e.stopPropagation(); fn(); };
+  return b;
+}
+function setHint(t) { $('#hint').textContent = t; }
+
+/* ---------- render ---------- */
+function setupCanvas() {
+  const src = state.photo;
+  const w = src.naturalWidth || src.width, h = src.naturalHeight || src.height;
+  const scale = Math.min(1, 1600 / Math.max(w, h));
+  canvas.width = Math.round(w * scale); canvas.height = Math.round(h * scale);
+  // Capa de sombreado: la foto en escala de grises, para conservar luz y sombras sobre el material nuevo.
+  const g = document.createElement('canvas');
+  g.width = canvas.width; g.height = canvas.height;
+  const gx = g.getContext('2d');
+  gx.filter = 'grayscale(1) contrast(1.1)';
+  gx.drawImage(src, 0, 0, g.width, g.height);
+  state.shadeLayer = g;
+  state.layers.forEach((l) => (l.tex = null));
+}
+
+function render(opts = {}) {
+  if (!state.photo) return;
+  const W = canvas.width, H = canvas.height;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, W, H);
+  ctx.drawImage(state.photo, 0, 0, W, H);
+  for (const l of state.layers) {
+    if (l.type === 'superficie') drawSurface(l);
+    else drawObject(l);
+  }
+  if (!opts.clean && state.selected) drawSelection(state.selected);
+}
+
+function buildTexture(layer) {
+  const [mw, mh] = surfaceSize(layer.kind);
+  const fallback = layer.kind === 'piso' ? [60, 60] : [30, 60];
+  let [ta, tb] = layer.product.tile || fallback;
+  // Orientación: el lado largo de la loseta a lo largo del ancho de la superficie (formato horizontal).
+  let tw = Math.max(ta, tb), th = Math.min(ta, tb);
+  const tileImg = layer.tile;
+  const imgLandscape = tileImg.width >= tileImg.height;
+  const pxPerCm = Math.min(2048 / (mw * 100), 2048 / (mh * 100), 6);
+  const T = document.createElement('canvas');
+  T.width = Math.max(64, Math.round(mw * 100 * pxPerCm));
+  T.height = Math.max(64, Math.round(mh * 100 * pxPerCm));
+  const t = T.getContext('2d');
+  t.fillStyle = '#d9d6d0'; // color de la junta
+  t.fillRect(0, 0, T.width, T.height);
+  const sw = tw * pxPerCm, sh = th * pxPerCm;
+  const gap = Math.max(1, Math.round(0.25 * pxPerCm));
+  const piece = document.createElement('canvas');
+  piece.width = Math.max(1, Math.round(sw)); piece.height = Math.max(1, Math.round(sh));
+  const pc = piece.getContext('2d');
+  if (imgLandscape) pc.drawImage(tileImg, 0, 0, piece.width, piece.height);
+  else { pc.translate(piece.width, 0); pc.rotate(Math.PI / 2); pc.drawImage(tileImg, 0, 0, piece.height, piece.width); }
+  // Colocación cuatrapeada (50%) para formatos alargados, como se instalan normalmente.
+  const offset = tw / th >= 2 ? sw / 2 : 0;
+  for (let row = 0, y = 0; y < T.height; row++, y += sh) {
+    const shift = row % 2 ? -offset : 0;
+    for (let x = shift; x < T.width; x += sw) {
+      t.drawImage(piece, x + gap / 2, y + gap / 2, sw - gap, sh - gap);
+    }
+  }
+  layer.tex = T;
+}
+
+// Homografía del cuadrado unitario a un cuadrilátero (para perspectiva).
+function homography(q) {
+  const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = q;
+  const dx1 = x1 - x2, dx2 = x3 - x2, dy1 = y1 - y2, dy2 = y3 - y2;
+  const sx = x0 - x1 + x2 - x3, sy = y0 - y1 + y2 - y3;
+  let g = 0, h = 0;
+  if (Math.abs(sx) > 1e-9 || Math.abs(sy) > 1e-9) {
+    const den = dx1 * dy2 - dx2 * dy1;
+    g = (sx * dy2 - dx2 * sy) / den;
+    h = (dx1 * sy - sx * dy1) / den;
+  }
+  const a = x1 - x0 + g * x1, b = x3 - x0 + h * x3, c = x0;
+  const d = y1 - y0 + g * y1, e = y3 - y0 + h * y3, f = y0;
+  return (u, v) => { const w = g * u + h * v + 1; return [(a * u + b * v + c) / w, (d * u + e * v + f) / w]; };
+}
+
+function drawTriangle(img, s0, s1, s2, d0, d1, d2) {
+  // Expandir ligeramente el triángulo destino para evitar costuras.
+  const cx = (d0[0] + d1[0] + d2[0]) / 3, cy = (d0[1] + d1[1] + d2[1]) / 3;
+  const grow = (p) => { const vx = p[0] - cx, vy = p[1] - cy, len = Math.hypot(vx, vy) || 1; return [p[0] + vx / len * 0.7, p[1] + vy / len * 0.7]; };
+  const [e0, e1, e2] = [grow(d0), grow(d1), grow(d2)];
+  ctx.save();
+  ctx.beginPath(); ctx.moveTo(e0[0], e0[1]); ctx.lineTo(e1[0], e1[1]); ctx.lineTo(e2[0], e2[1]); ctx.closePath(); ctx.clip();
+  const den = s0[0] * (s2[1] - s1[1]) - s1[0] * s2[1] + s2[0] * s1[1] + (s1[0] - s2[0]) * s0[1];
+  if (Math.abs(den) < 1e-9) { ctx.restore(); return; }
+  const m11 = -(s0[1] * (d2[0] - d1[0]) - s1[1] * d2[0] + s2[1] * d1[0] + (s1[1] - s2[1]) * d0[0]) / den;
+  const m12 = (s1[1] * d2[1] + s0[1] * (d1[1] - d2[1]) - s2[1] * d1[1] + (s2[1] - s1[1]) * d0[1]) / den;
+  const m21 = (s0[0] * (d2[0] - d1[0]) - s1[0] * d2[0] + s2[0] * d1[0] + (s1[0] - s2[0]) * d0[0]) / den;
+  const m22 = -(s1[0] * d2[1] + s0[0] * (d1[1] - d2[1]) - s2[0] * d1[1] + (s2[0] - s1[0]) * d0[1]) / den;
+  const dx = (s0[0] * (s2[1] * d1[0] - s1[1] * d2[0]) + s0[1] * (s1[0] * d2[0] - s2[0] * d1[0]) + (s2[0] * s1[1] - s1[0] * s2[1]) * d0[0]) / den;
+  const dy = (s0[0] * (s2[1] * d1[1] - s1[1] * d2[1]) + s0[1] * (s1[0] * d2[1] - s2[0] * d1[1]) + (s2[0] * s1[1] - s1[0] * s2[1]) * d0[1]) / den;
+  ctx.transform(m11, m12, m21, m22, dx, dy);
+  ctx.drawImage(img, 0, 0);
+  ctx.restore();
+}
+
+function drawSurface(l) {
+  if (!l.tex) buildTexture(l);
+  const W = canvas.width, H = canvas.height;
+  const q = l.quad.map(([x, y]) => [x * W, y * H]);
+  const map = homography(q);
+  const T = l.tex, N = 14;
+  for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+    const u0 = i / N, u1 = (i + 1) / N, v0 = j / N, v1 = (j + 1) / N;
+    const s00 = [u0 * T.width, v0 * T.height], s10 = [u1 * T.width, v0 * T.height];
+    const s01 = [u0 * T.width, v1 * T.height], s11 = [u1 * T.width, v1 * T.height];
+    const d00 = map(u0, v0), d10 = map(u1, v0), d01 = map(u0, v1), d11 = map(u1, v1);
+    drawTriangle(T, s00, s10, s11, d00, d10, d11);
+    drawTriangle(T, s00, s11, s01, d00, d11, d01);
+  }
+  // Conservar iluminación de la foto original.
+  if (state.shade > 0 && state.shadeLayer) {
+    ctx.save();
+    ctx.beginPath(); q.forEach(([x, y], k) => (k ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.clip();
+    ctx.globalCompositeOperation = 'soft-light';
+    ctx.globalAlpha = state.shade;
+    ctx.drawImage(state.shadeLayer, 0, 0, W, H);
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.globalAlpha = state.shade * 0.35;
+    ctx.drawImage(state.shadeLayer, 0, 0, W, H);
+    ctx.restore();
+  }
+}
+
+function objectRect(l) {
+  const W = canvas.width, H = canvas.height;
+  const w = l.w * W, h = w * (l.img.height / l.img.width);
+  return { x: l.x * W - w / 2, y: l.y * H - h / 2, w, h };
+}
+
+function drawObject(l) {
+  const r = objectRect(l);
+  ctx.save();
+  // Sombra de contacto suave.
+  ctx.fillStyle = 'rgba(0,0,0,0.18)';
+  ctx.filter = 'blur(' + Math.max(2, r.w * 0.04) + 'px)';
+  ctx.beginPath(); ctx.ellipse(r.x + r.w / 2, r.y + r.h, r.w * 0.45, Math.max(3, r.h * 0.04), 0, 0, Math.PI * 2); ctx.fill();
+  ctx.filter = 'none';
+  if (l.flip) { ctx.translate(r.x + r.w, r.y); ctx.scale(-1, 1); ctx.drawImage(l.img, 0, 0, r.w, r.h); }
+  else ctx.drawImage(l.img, r.x, r.y, r.w, r.h);
+  ctx.restore();
+}
+
+function handleSize() { return canvas.width / (canvas.getBoundingClientRect().width || canvas.width) * 11; }
+
+function drawSelection(l) {
+  const W = canvas.width, H = canvas.height, hs = handleSize();
+  ctx.save();
+  ctx.lineWidth = hs / 4;
+  ctx.strokeStyle = '#2dd4bf';
+  ctx.setLineDash([hs, hs / 1.5]);
+  if (l.type === 'superficie') {
+    ctx.beginPath(); l.quad.forEach(([x, y], k) => (k ? ctx.lineTo(x * W, y * H) : ctx.moveTo(x * W, y * H))); ctx.closePath(); ctx.stroke();
+    ctx.setLineDash([]);
+    l.quad.forEach(([x, y]) => dot(x * W, y * H, hs));
+  } else {
+    const r = objectRect(l);
+    ctx.strokeRect(r.x, r.y, r.w, r.h);
+    ctx.setLineDash([]);
+    dot(r.x + r.w, r.y + r.h, hs);
+  }
+  ctx.restore();
+}
+function dot(x, y, r) {
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.fillStyle = '#fff'; ctx.fill(); ctx.lineWidth = r / 3; ctx.strokeStyle = '#0f766e'; ctx.stroke();
+}
+
+/* ---------- interacción con el lienzo ---------- */
+function toCanvas(e) {
+  const r = canvas.getBoundingClientRect();
+  return [(e.clientX - r.left) * canvas.width / r.width, (e.clientY - r.top) * canvas.height / r.height];
+}
+function inPoly(pt, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > pt[1]) !== (yj > pt[1]) && pt[0] < (xj - xi) * (pt[1] - yi) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+let drag = null;
+canvas.addEventListener('pointerdown', (e) => {
+  if (!state.photo) return;
+  const p = toCanvas(e), W = canvas.width, H = canvas.height, tol = handleSize() * 1.8;
+  const sel = state.selected;
+  // 1) Puntos de la capa seleccionada.
+  if (sel && sel.type === 'superficie') {
+    const k = sel.quad.findIndex(([x, y]) => Math.hypot(x * W - p[0], y * H - p[1]) < tol);
+    if (k >= 0) drag = { mode: 'corner', layer: sel, k };
+  } else if (sel && sel.type === 'objeto') {
+    const r = objectRect(sel);
+    if (Math.hypot(r.x + r.w - p[0], r.y + r.h - p[1]) < tol) drag = { mode: 'scale', layer: sel, cx: r.x + r.w / 2 };
+  }
+  // 2) Objetos (de arriba hacia abajo), luego superficies.
+  if (!drag) {
+    for (const l of state.layers.slice().reverse()) {
+      if (l.type === 'objeto') {
+        const r = objectRect(l);
+        if (p[0] >= r.x && p[0] <= r.x + r.w && p[1] >= r.y && p[1] <= r.y + r.h) { drag = { mode: 'move', layer: l, ox: p[0] - l.x * W, oy: p[1] - l.y * H }; break; }
+      } else if (inPoly(p, l.quad.map(([x, y]) => [x * W, y * H]))) {
+        drag = { mode: 'none', layer: l }; break;
+      }
+    }
+  }
+  if (drag) {
+    if (state.selected !== drag.layer) { state.selected = drag.layer; renderLayers(); }
+    canvas.setPointerCapture(e.pointerId);
+    canvas.style.cursor = 'grabbing';
+  } else if (state.selected) { state.selected = null; renderLayers(); }
+  render();
+});
+canvas.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  const p = toCanvas(e), W = canvas.width, H = canvas.height;
+  const clamp = (v) => Math.max(-0.2, Math.min(1.2, v));
+  if (drag.mode === 'corner') drag.layer.quad[drag.k] = [clamp(p[0] / W), clamp(p[1] / H)];
+  else if (drag.mode === 'move') { drag.layer.x = (p[0] - drag.ox) / W; drag.layer.y = (p[1] - drag.oy) / H; }
+  else if (drag.mode === 'scale') { drag.layer.w = Math.max(0.03, Math.min(1.2, 2 * Math.abs(p[0] - drag.cx) / W)); }
+  else return;
+  render();
+});
+const endDrag = () => {
+  if (drag && drag.mode === 'scale') renderLayers();
+  drag = null; canvas.style.cursor = 'grab';
+};
+canvas.addEventListener('pointerup', endDrag);
+canvas.addEventListener('pointercancel', endDrag);
+
+/* ---------- cotización ---------- */
+function defaultQty(l) {
+  if (l.type === 'objeto') return 1;
+  const sameKind = state.layers.filter((x) => x.type === 'superficie' && x.kind === l.kind);
+  const [a, b] = surfaceSize(l.kind);
+  const area = a * b;
+  // Si hay varias zonas del mismo tipo, por omisión se reparte el área de la pared/piso por zona.
+  return l.kind === 'piso' ? area / sameKind.length : area;
+}
+
+function lines() {
+  const waste = $('#wasteChk').checked ? 1.1 : 1;
+  return state.layers.map((l) => {
+    const p = l.product;
+    const qty = state.qty[l.id] ?? +defaultQty(l).toFixed(2);
+    let units, unitPrice = p.price, unitText, subtotal;
+    if (l.type === 'objeto') {
+      units = qty; unitText = qty === 1 ? 'pieza' : 'piezas';
+      subtotal = qty * p.price;
+    } else if (p.m2PerBox) {
+      units = Math.ceil(qty * waste / p.m2PerBox);
+      unitText = `cajas de ${fmtNum(p.m2PerBox)} m²`;
+      subtotal = units * p.price;
+    } else {
+      units = qty * waste; unitText = 'm²';
+      subtotal = units * p.price;
+    }
+    return { l, p, qty, units, unitPrice, unitText, subtotal };
+  });
+}
+
+function updateRunning() {
+  const ls = lines();
+  const total = ls.reduce((s, x) => s + x.subtotal, 0);
+  $('#runningTotal').textContent = ls.length ? `${ls.length} producto${ls.length > 1 ? 's' : ''} · ${fmt.format(total)}` : 'Aún no eliges productos';
+}
+
+function renderSummary() {
+  render({ clean: true });
+  let url = '';
+  try { url = canvas.toDataURL('image/jpeg', 0.9); } catch { url = ''; }
+  render();
+  $('#finalImage').src = url;
+  $('#finalImage').hidden = !url;
+  $('#downloadBtn').disabled = !url;
+  state.finalImage = url;
+
+  const spaceName = { bano: 'Baño', cocina: 'Cocina', sala: 'Sala / comedor', recamara: 'Recámara', exterior: 'Terraza / exterior' }[state.space] || '';
+  const { l, w, h } = state.dims;
+  $('#summaryMeta').textContent = `${spaceName} · ${fmtNum(l)} × ${fmtNum(w)} m, altura ${fmtNum(h)} m · piso ${fmtNum(l * w)} m²`;
+
+  const tbody = $('#summaryTable tbody');
+  tbody.innerHTML = '';
+  const ls = lines();
+  if (!ls.length) tbody.innerHTML = '<tr><td colspan="4" class="muted">No has elegido productos todavía.</td></tr>';
+  ls.forEach((x) => {
+    const tr = document.createElement('tr');
+    const isSurf = x.l.type === 'superficie';
+    const label = isSurf ? (x.l.kind === 'piso' ? 'Piso' : 'Muro') : catOf(x.p).label;
+    tr.innerHTML = `
+      <td><div class="pcell"><img alt="" src="${x.p.img}"><div><a target="_blank" rel="noopener"></a><small>${label} · SKU ${x.p.sku}</small></div></div></td>
+      <td><input type="number" min="0" step="${isSurf ? 0.1 : 1}" value="${x.qty}"> ${isSurf ? 'm²' : ''}
+          ${isSurf ? `<br><small class="muted">${x.p.m2PerBox ? x.units + ' ' + x.unitText : fmtNum(x.units) + ' m² a comprar'}</small>` : ''}</td>
+      <td>${fmt.format(x.unitPrice)}<br><small class="muted">/ ${unitLabel(x.p)}</small></td>
+      <td>${fmt.format(x.subtotal)}</td>`;
+    const a = tr.querySelector('a'); a.href = x.p.url; a.textContent = x.p.name;
+    const inp = tr.querySelector('input');
+    inp.onchange = () => { state.qty[x.l.id] = Math.max(0, parseFloat(inp.value) || 0); renderSummaryTableOnly(); };
+    tbody.appendChild(tr);
+  });
+  const total = ls.reduce((s, x) => s + x.subtotal, 0);
+  $('#grandTotal').textContent = fmt.format(total);
+  $('#priceNote').textContent = `Precios de referencia publicados en gilsa.com (${state.catalog.updated}), en pesos mexicanos. No incluyen instalación ni envío. Confirma precio, existencia y promociones directamente con Gilsa antes de comprar.`;
+}
+function renderSummaryTableOnly() {
+  const img = state.finalImage; renderSummary(); if (img) $('#finalImage').src = img; updateRunning();
+}
+
+/* ---------- pasos ---------- */
+function go(step) {
+  [1, 2, 3].forEach((n) => ($('#step' + n).hidden = n !== step));
+  document.querySelectorAll('#steps li').forEach((li) => li.classList.toggle('active', +li.dataset.step === step));
+  window.scrollTo(0, 0);
+  if (step === 2) { renderTabs(); renderGrid(); render(); renderLayers(); updateRunning(); }
+  if (step === 3) renderSummary();
+}
+
+function readDims() {
+  state.dims = { l: parseFloat($('#dimL').value) || 0, w: parseFloat($('#dimW').value) || 0, h: parseFloat($('#dimH').value) || 0 };
+  const { l, w, h } = state.dims;
+  $('#areaInfo').textContent = l && w ? `Piso: ${fmtNum(l * w)} m² · Pared principal (largo × alto): ${fmtNum(l * h)} m² · Todas las paredes: ${fmtNum(2 * (l + w) * h)} m²` : '';
+  state.layers.forEach((x) => (x.tex = null));
+}
+
+function setPhoto(img, sample) {
+  state.photo = img; state.sample = sample;
+  const prev = $('#photoPreview');
+  prev.src = img instanceof HTMLCanvasElement ? img.toDataURL('image/jpeg', 0.85) : img.src;
+  prev.hidden = false; $('#photoEmpty').hidden = true;
+  state.layers.forEach((l) => { if (l.type === 'superficie') l.quad = defaultQuad(l.kind); });
+  setupCanvas();
+}
+
+function onFile(e) {
+  const f = e.target.files[0];
+  if (!f) return;
+  const url = URL.createObjectURL(f);
+  const img = new Image();
+  img.onload = () => setPhoto(img, false);
+  img.src = url;
+}
+
+/** Foto de ejemplo dibujada en código (una habitación vacía en perspectiva). */
+function sampleRoom() {
+  const c = document.createElement('canvas');
+  c.width = 1400; c.height = 933;
+  const g = c.getContext('2d');
+  const W = c.width, H = c.height;
+  const bl = [0.25 * W, 0.6 * H], br = [0.75 * W, 0.6 * H], tl = [0.25 * W, 0.16 * H], tr = [0.75 * W, 0.16 * H];
+  const poly = (pts, fill) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fillStyle = fill; g.fill(); };
+  const grad = (x0, y0, x1, y1, a, b) => { const k = g.createLinearGradient(x0, y0, x1, y1); k.addColorStop(0, a); k.addColorStop(1, b); return k; };
+  poly([[0, 0], [W, 0], tr, tl], grad(0, 0, 0, tl[1], '#e9e6e1', '#dcd8d1'));                 // techo
+  poly([[0, 0], tl, bl, [0, H]], grad(0, 0, tl[0], 0, '#bdb7ae', '#d3cec6'));                // pared izq.
+  poly([[W, 0], tr, br, [W, H]], grad(W, 0, tr[0], 0, '#b5afa6', '#cfcac2'));                // pared der.
+  poly([tl, tr, br, bl], grad(0, tl[1], 0, bl[1], '#e4e0d9', '#d6d1c9'));                    // pared fondo
+  poly([bl, br, [W, H], [0, H]], grad(0, bl[1], 0, H, '#a39a8d', '#7d7468'));                // piso
+  // ventana
+  g.fillStyle = '#f7f9fb'; g.fillRect(0.06 * W, 0.24 * H, 0.1 * W, 0.3 * H);
+  g.strokeStyle = '#8d877e'; g.lineWidth = 6; g.strokeRect(0.06 * W, 0.24 * H, 0.1 * W, 0.3 * H);
+  // luz
+  const light = g.createRadialGradient(W * 0.5, H * 0.2, 10, W * 0.5, H * 0.35, W * 0.7);
+  light.addColorStop(0, 'rgba(255,250,235,0.35)'); light.addColorStop(1, 'rgba(0,0,0,0.18)');
+  g.fillStyle = light; g.fillRect(0, 0, W, H);
+  return c;
+}
+
+function init() {
+  readDims();
+  $('#cameraInput').onchange = onFile;
+  $('#fileInput').onchange = onFile;
+  $('#sampleBtn').onclick = () => setPhoto(sampleRoom(), true);
+  document.querySelectorAll('#spaceChips button').forEach((b) => {
+    b.onclick = () => {
+      state.space = b.dataset.space;
+      document.querySelectorAll('#spaceChips button').forEach((x) => x.classList.toggle('on', x === b));
+      state.cat = null;
+    };
+  });
+  ['#dimL', '#dimW', '#dimH'].forEach((s) => ($(s).oninput = readDims));
+  $('#toStep2').onclick = () => {
+    const errs = [];
+    if (!state.photo) errs.push('agrega una foto');
+    if (!state.space) errs.push('elige el tipo de espacio');
+    if (!(state.dims.l > 0 && state.dims.w > 0 && state.dims.h > 0)) errs.push('escribe las medidas');
+    $('#step1Error').hidden = !errs.length;
+    $('#step1Error').textContent = errs.length ? 'Antes de continuar, ' + errs.join(', ') + '.' : '';
+    if (!errs.length) go(2);
+  };
+  $('#search').oninput = renderGrid;
+  $('#allCats').onchange = () => { renderTabs(); renderGrid(); };
+  $('#shadeRange').oninput = (e) => { state.shade = e.target.value / 100; render(); };
+  $('#back1').onclick = () => go(1);
+  $('#toStep3').onclick = () => go(3);
+  $('#back2').onclick = () => go(2);
+  $('#wasteChk').onchange = renderSummaryTableOnly;
+  $('#printBtn').onclick = () => window.print();
+  $('#downloadBtn').onclick = () => {
+    if (!state.finalImage) return;
+    const a = document.createElement('a'); a.href = state.finalImage; a.download = 'mi-remodelacion.jpg'; a.click();
+  };
+  document.querySelectorAll('#steps li').forEach((li) => (li.onclick = () => {
+    const n = +li.dataset.step;
+    if (n === 1 || (state.photo && state.space)) go(n);
+  }));
+  window.addEventListener('resize', () => render());
+}
+
+loadCatalog().then(init).catch((e) => {
+  document.body.insertAdjacentHTML('afterbegin', `<p class="error" style="padding:1rem">No se pudo cargar el catálogo: ${e.message}</p>`);
+});
