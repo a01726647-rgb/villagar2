@@ -26,22 +26,17 @@ let layerSeq = 1;
 
 /* ---------- utilidades de imágenes ---------- */
 const imgCache = new Map();
-function proxied(url) { return '/img?u=' + encodeURIComponent(url); }
+// Las fotos de productos viven en public/img (mismo origen), así el canvas puede recortarlas y exportar el resultado.
 function loadImage(url) {
-  if (imgCache.has(url)) return imgCache.get(url);
-  const p = new Promise((resolve, reject) => {
-    const tryLoad = (src, cors, onFail) => {
+  if (!imgCache.has(url)) {
+    imgCache.set(url, new Promise((resolve, reject) => {
       const im = new Image();
-      if (cors) im.crossOrigin = 'anonymous';
       im.onload = () => resolve(im);
-      im.onerror = onFail;
-      im.src = src;
-    };
-    // Primero por el proxy (permite procesar y exportar); si no hay servidor, directo.
-    tryLoad(proxied(url), true, () => tryLoad(url, false, () => reject(new Error('No se pudo cargar ' + url))));
-  });
-  imgCache.set(url, p);
-  return p;
+      im.onerror = () => { imgCache.delete(url); reject(new Error('No se pudo cargar ' + url)); };
+      im.src = url;
+    }));
+  }
+  return imgCache.get(url);
 }
 function canRead(canvas) {
   try { canvas.getContext('2d').getImageData(0, 0, 1, 1); return true; } catch { return false; }

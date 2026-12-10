@@ -5,7 +5,7 @@ Uso:  python3 scripts/build_catalog.py
 Lee las páginas de categoría (tienda Magento) y extrae nombre, precio, SKU,
 liga e imagen de cada producto. Los precios son de referencia.
 """
-import datetime, html, json, os, re, urllib.request
+import concurrent.futures, datetime, html, json, os, re, urllib.request
 
 BASE = "https://www.gilsa.com/"
 # clave, etiqueta, tipo (piso | muro | objeto), ruta en gilsa.com, espacios donde aplica
@@ -33,10 +33,29 @@ CATEGORIES = [
 ITEM_RE = re.compile(r"<input type='hidden' id='hidden-(\d+)' value='(.*?)' class='enhance-data")
 
 
-def fetch(url):
+ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "public")
+
+
+def fetch_bytes(url):
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (catalog builder)"})
     with urllib.request.urlopen(req, timeout=60) as r:
-        return r.read().decode("utf-8", "replace")
+        return r.read()
+
+
+def fetch(url):
+    return fetch_bytes(url).decode("utf-8", "replace")
+
+
+def save_image(p):
+    """Guarda la foto del producto en public/img para que la app funcione como sitio estático
+    (gilsa.com no permite CORS, y el navegador necesita leer los píxeles para recortar y exportar)."""
+    rel = "img/%s.jpg" % p["id"]
+    dest = os.path.join(ROOT, rel)
+    if not os.path.exists(dest):
+        data = fetch_bytes(p["imgSrc"])
+        with open(dest, "wb") as f:
+            f.write(data)
+    p["img"] = rel
 
 
 def tile_format(text):
@@ -68,7 +87,7 @@ def main():
             name = html.unescape(d["name"]).strip()
             url = d["url"].replace("\\/", "/")
             p = {"id": pid, "cat": key, "name": name, "sku": d.get("sku", ""),
-                 "price": round(price, 2), "url": url, "img": img}
+                 "price": round(price, 2), "url": url, "imgSrc": img}
             if kind != "objeto":
                 p["tile"] = tile_format(name) or tile_format(re.sub(r"(\d)-(\d)", r"\1.\2", url))
                 box = m2_per_box(name)
@@ -78,8 +97,11 @@ def main():
             count += 1
         cats.append({"key": key, "label": label, "kind": kind, "spaces": spaces, "source": BASE + path + ".html"})
         print(f"{label}: {count}")
+    os.makedirs(os.path.join(ROOT, "img"), exist_ok=True)
+    with concurrent.futures.ThreadPoolExecutor(8) as ex:
+        list(ex.map(save_image, products))
     out = {"source": BASE, "updated": datetime.date.today().isoformat(), "categories": cats, "products": products}
-    dest = os.path.join(os.path.dirname(__file__), "..", "public", "data", "catalog.json")
+    dest = os.path.join(ROOT, "data", "catalog.json")
     with open(dest, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=1)
     print(f"{len(products)} productos -> {os.path.normpath(dest)}")

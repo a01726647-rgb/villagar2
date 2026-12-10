@@ -9,7 +9,15 @@ Web app que ayuda a las personas a remodelar un interior con productos de [Gilsa
    - Al elegir otro producto de la misma categoría se reemplaza el anterior, para comparar opciones rápido.
 3. **Resumen**: imagen final (descargable), lista de productos con cantidades editables y el **total en pesos**. Pisos y muros se calculan por m² (o por caja cuando el producto se vende por caja), con 10% opcional de desperdicio.
 
-## Cómo correrla
+## Publicada en GitHub Pages
+
+La app es un sitio estático (todo vive en `public/`), así que se publica con GitHub Pages:
+
+1. En el repositorio: **Settings → Pages → Build and deployment → Source: GitHub Actions**.
+2. Cada push a `main` publica la app con el workflow `.github/workflows/pages.yml` (también se puede correr a mano desde la pestaña **Actions**).
+3. Queda en **https://a01727481-hub.github.io/villagar/**
+
+## Cómo correrla en tu computadora
 
 Requiere Node.js 18 o más reciente (no hay dependencias que instalar).
 
@@ -17,11 +25,11 @@ Requiere Node.js 18 o más reciente (no hay dependencias que instalar).
 npm start
 ```
 
-Abrir http://localhost:3000. Para probar desde el celular en la misma red, abrir `http://IP-de-tu-computadora:3000`. Para usar la cámara del celular directamente, la app debe servirse por HTTPS (por ejemplo, desplegada en Render, Railway o Fly.io). Por HTTP normal, el botón "Tomar foto" sigue funcionando a través del selector de archivos del teléfono.
+Abrir http://localhost:3000. Para probar desde el celular en la misma red, abrir `http://IP-de-tu-computadora:3000`. En GitHub Pages (HTTPS), el botón "Tomar foto" abre directo la cámara del celular.
 
 ## Catálogo
 
-`public/data/catalog.json` se genera leyendo las páginas públicas de categorías de gilsa.com (516 productos en 18 categorías). Para actualizar productos y precios:
+`public/data/catalog.json` y las fotos de `public/img/` se generan leyendo las páginas públicas de categorías de gilsa.com (516 productos en 18 categorías). Las fotos se guardan en el proyecto porque gilsa.com no permite que otros sitios lean sus imágenes desde el navegador (CORS), y la app las necesita para recortarlas y exportar la imagen final. Para actualizar productos y precios:
 
 ```bash
 npm run catalogo
@@ -35,7 +43,8 @@ Los precios son **de referencia**: pueden cambiar por promociones o existencias,
 
 | Archivo | Qué hace |
 | --- | --- |
-| `server.js` | Servidor sin dependencias: sirve `public/` y hace de proxy para las imágenes de `www.gilsa.com/media` (gilsa.com no permite CORS, y sin el proxy el navegador no deja recortar ni exportar la imagen). |
+| `server.js` | Servidor estático mínimo para probar en local. |
+| `.github/workflows/pages.yml` | Publica `public/` en GitHub Pages. |
 | `public/index.html`, `styles.css` | Interfaz de los 3 pasos. |
 | `public/app.js` | Lógica: catálogo, render en canvas (perspectiva con homografía, recorte de fondo blanco), interacción táctil y cotización. |
 | `scripts/build_catalog.py` | Genera el catálogo desde gilsa.com. |
