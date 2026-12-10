@@ -24,11 +24,14 @@
       <p class="muted">Toma una foto del lugar que quieres remodelar y dinos sus medidas. Con eso te mostramos cómo se vería con productos de Gilsa y cuánto costaría.</p>
 
       <h2>1. Foto del espacio</h2>
-      <div class="photo-drop" id="photoDrop">
+      <div class="photo-drop" id="photoDrop" role="button" tabindex="0" aria-label="Arrastra una foto aquí o haz clic para elegirla">
         <img id="photoPreview" alt="" hidden>
         <div id="photoEmpty" class="photo-empty">
-          <p>Aún no hay foto</p>
+          <p class="drop-icon" aria-hidden="true">⬇️</p>
+          <p><strong>Arrastra y suelta tu foto aquí</strong></p>
+          <p class="small">o haz clic para elegirla</p>
         </div>
+        <div class="drop-overlay" aria-hidden="true">Suelta la foto aquí</div>
       </div>
       <div class="row wrap">
         <label class="btn primary">

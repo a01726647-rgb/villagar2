@@ -605,13 +605,49 @@ function setPhoto(img, sample) {
   setupCanvas();
 }
 
-function onFile(e) {
-  const f = e.target.files[0];
+function loadPhotoFile(f) {
   if (!f) return;
+  if (!/^image\//.test(f.type)) {
+    $('#step1Error').hidden = false;
+    $('#step1Error').textContent = 'Ese archivo no es una imagen. Usa una foto JPG, PNG o similar.';
+    return;
+  }
+  $('#step1Error').hidden = true;
   const url = URL.createObjectURL(f);
   const img = new Image();
   img.onload = () => setPhoto(img, false);
+  img.onerror = () => {
+    $('#step1Error').hidden = false;
+    $('#step1Error').textContent = 'No pudimos abrir esa imagen. Prueba con otra foto (JPG o PNG).';
+  };
   img.src = url;
+}
+function onFile(e) { loadPhotoFile(e.target.files[0]); e.target.value = ''; }
+
+/** Arrastrar y soltar una foto sobre el recuadro (o en cualquier parte del paso 1). */
+function setupDrop() {
+  const box = $('#photoDrop');
+  const hasFiles = (e) => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
+  let depth = 0;
+  document.addEventListener('dragenter', (e) => {
+    if (!hasFiles(e) || $('#step1').hidden) return;
+    depth++; box.classList.add('dragover');
+  });
+  document.addEventListener('dragleave', (e) => {
+    if (!hasFiles(e)) return;
+    depth = Math.max(0, depth - 1);
+    if (!depth) box.classList.remove('dragover');
+  });
+  document.addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
+  document.addEventListener('drop', (e) => {
+    if (!hasFiles(e)) return;
+    e.preventDefault(); // evita que el navegador abra la imagen en otra pestaña
+    depth = 0; box.classList.remove('dragover');
+    if (!$('#step1').hidden) loadPhotoFile(e.dataTransfer.files[0]);
+  });
+  // Tocar el recuadro vacío también abre el selector de archivos.
+  box.addEventListener('click', () => $('#fileInput').click());
+  box.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('#fileInput').click(); } });
 }
 
 /** Foto de ejemplo dibujada en código (una habitación vacía en perspectiva). */
@@ -649,6 +685,7 @@ function init() {
   }
   $('#cameraInput').onchange = onFile;
   $('#fileInput').onchange = onFile;
+  setupDrop();
   $('#sampleBtn').onclick = () => setPhoto(sampleRoom(), true);
   document.querySelectorAll('#spaceChips button').forEach((b) => {
     b.onclick = () => {

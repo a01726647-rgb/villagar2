@@ -35,9 +35,16 @@ h2 { font-size: 1.05rem; margin: 1.25rem 0 .6rem; }
 .btn.big { padding: .8rem 1.3rem; font-size: 1rem; }
 .btn.tiny { padding: .25rem .55rem; font-size: .8rem; border-radius: 8px; }
 
-.photo-drop { border: 2px dashed var(--line); border-radius: var(--radius); min-height: 220px; display: grid; place-items: center; overflow: hidden; background: #faf9f7; }
+.photo-drop { position: relative; border: 2px dashed var(--line); border-radius: var(--radius); min-height: 220px; display: grid; place-items: center; overflow: hidden; background: #faf9f7; cursor: pointer; transition: border-color .15s, background .15s; }
+.photo-drop:hover, .photo-drop:focus-visible { border-color: var(--accent); outline: none; }
 .photo-drop img { width: 100%; max-height: 420px; object-fit: contain; display: block; }
-.photo-empty { color: var(--muted); }
+.photo-empty { color: var(--muted); text-align: center; }
+.photo-empty p { margin: .15rem 0; }
+.photo-empty .drop-icon { font-size: 2rem; }
+.drop-overlay { position: absolute; inset: 0; display: none; place-items: center; background: rgba(29, 92, 99, .92); color: #fff; font-size: 1.2rem; font-weight: 700; pointer-events: none; }
+.photo-drop.dragover { border-color: var(--accent); border-style: solid; }
+.photo-drop.dragover .drop-overlay { display: grid; }
+.photo-drop.dragover .photo-empty { visibility: hidden; }
 
 .chips { display: flex; flex-wrap: wrap; gap: .5rem; }
 .chips button { padding: .55rem .9rem; border-radius: 999px; border: 1px solid var(--line); background: var(--card); font: inherit; cursor: pointer; }
