@@ -3,9 +3,10 @@
 Web app que ayuda a las personas a remodelar un interior con productos de [Gilsa](https://www.gilsa.com/):
 
 1. **Tu espacio**: toman una foto (o la suben de la galería), eligen qué espacio es (baño, cocina, sala, recámara, exterior) y escriben sus medidas.
-2. **Elige productos**: ven el catálogo de Gilsa filtrado según el espacio y, al elegir un producto, se muestra sobre su foto:
-   - **Pisos y muros** se proyectan en perspectiva sobre el área marcada (se arrastran los 4 puntos para ajustarla al piso o a la pared real), con el tamaño real de la loseta y conservando la luz y sombras de la foto.
-   - **Muebles, lavabos, sanitarios, espejos, grifería, tarjas, etc.** se recortan del fondo blanco y se pueden mover, escalar y voltear.
+2. **Elige productos**: el catálogo se divide en **Piso**, **Pared** y **Muebles y más**, filtrado según el espacio. Al elegir un producto se ve sobre su foto, **sin que el cliente tenga que hacer nada**:
+   - En cuanto se sube la foto, la app la analiza en el navegador con un modelo de visión (SegFormer, ADE20K) y encuentra **el piso y cada pared**, dejando fuera muebles, tinas, ventanas, etc.
+   - **Pisos y muros** se colocan solos en esas zonas, en perspectiva, con el tamaño real de la loseta y conservando la luz y sombras de la foto. Si la foto no deja ver el piso o la pared, se piden sus 4 esquinas como respaldo (también se puede "Ajustar a mano").
+   - **Muebles, lavabos, sanitarios, espejos, grifería, tarjas, etc.** se recortan del fondo blanco y se colocan solos (espejos y accesorios en la pared, muebles sobre el piso); se pueden mover, escalar y voltear.
    - Al elegir otro producto de la misma categoría se reemplaza el anterior, para comparar opciones rápido.
 3. **Resumen**: imagen final (descargable), lista de productos con cantidades editables y el **total en pesos**. Pisos y muros se calculan por m² (o por caja cuando el producto se vende por caja), con 10% opcional de desperdicio.
 
@@ -46,11 +47,13 @@ Los precios son **de referencia**: pueden cambiar por promociones o existencias,
 | `server.js` | Servidor estático mínimo para probar en local. |
 | `.github/workflows/pages.yml` | Publica `public/` en GitHub Pages. |
 | `public/index.html`, `styles.css` | Interfaz de los 3 pasos. |
-| `public/app.js` | Lógica: catálogo, render en canvas (perspectiva con homografía, recorte de fondo blanco), interacción táctil y cotización. |
+| `public/app.js` | Lógica: catálogo, render en canvas (perspectiva con homografía, máscaras de piso/pared, recorte de fondo blanco), interacción táctil y cotización. |
+| `public/segment.js` | Detección automática de piso y paredes (SegFormer-B0 con onnxruntime-web, todo en el navegador). |
+| `public/vendor/` | Motor onnxruntime-web (MIT) y el modelo SegFormer. **El modelo solo permite uso no comercial**: ver `public/vendor/models/README.md`. |
 | `scripts/build_catalog.py` | Genera el catálogo desde gilsa.com. |
 
 ## Siguientes pasos posibles
 
 - Render fotorrealista con un modelo de IA de edición de imágenes (inpainting) usando la foto y el producto elegido como referencia.
-- Detección automática de piso y paredes en la foto para no tener que marcar los puntos.
+- Cambiar el modelo SegFormer por uno con licencia comercial antes de usar la app en un negocio.
 - Guardar proyectos y enviar la cotización por correo o WhatsApp a un asesor.

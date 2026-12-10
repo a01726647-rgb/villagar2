@@ -39,6 +39,13 @@ h2 { font-size: 1.05rem; margin: 1.25rem 0 .6rem; }
 .photo-drop:hover, .photo-drop:focus-visible { border-color: var(--accent); outline: none; }
 .photo-drop img { width: 100%; max-height: 420px; object-fit: contain; display: block; }
 .photo-empty { color: var(--muted); text-align: center; }
+.seg-status { margin: .6rem 0 0; padding: .5rem .75rem; border-radius: 10px; font-size: .9rem; }
+.seg-status.busy { background: #f1efe9; color: var(--muted); }
+.seg-status.busy::before { content: ""; display: inline-block; width: .8em; height: .8em; margin-right: .5em; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; vertical-align: -.1em; animation: spin .8s linear infinite; }
+.seg-status.ok { background: var(--accent-soft); color: var(--accent); }
+.seg-status.warn { background: #fdf3e7; color: #8a4b0f; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .seg-status.busy::before { animation: none; } }
 .photo-empty p { margin: .15rem 0; }
 .photo-empty .drop-icon { font-size: 2rem; }
 .drop-overlay { position: absolute; inset: 0; display: none; place-items: center; background: rgba(29, 92, 99, .92); color: #fff; font-size: 1.2rem; font-weight: 700; pointer-events: none; }

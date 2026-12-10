@@ -1,0 +1,206 @@
+'use strict';
+/* Detección automática de piso y paredes en la foto del cliente.
+ * Usa SegFormer-B0 entrenado con ADE20K (150 clases de escenas: pared, piso, techo, muebles…),
+ * que corre en el navegador con onnxruntime-web. El modelo y el motor viven en public/vendor,
+ * así que no depende de servidores externos ni de cuentas de pago.
+ *
+ * Resultado: para el piso y para cada pared visible, una zona con
+ *   quad: 4 esquinas (sup-izq, sup-der, inf-der, inf-izq) normalizadas 0..1 para la perspectiva
+ *   mask: canvas pequeño cuyo canal alfa marca los píxeles de esa superficie (los muebles quedan fuera)
+ *   widthFrac: qué fracción del ancho de la pared principal ocupa (para la escala de la loseta)
+ */
+const SEG = (() => {
+  const BASE = 'vendor/';
+  const MODEL = BASE + 'models/Xenova/segformer-b0-finetuned-ade-512-512/onnx/model_quantized.onnx';
+  const WALL = 0, FLOOR = 3, CEILING = 5;
+  const SIZE = 512;
+  let sessionP = null;
+
+  function loadScript(src) {
+    return new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = src; s.onload = resolve;
+      s.onerror = () => reject(new Error('No se pudo cargar ' + src));
+      document.head.appendChild(s);
+    });
+  }
+
+  function session() {
+    if (!sessionP) {
+      sessionP = (async () => {
+        if (!window.ort) await loadScript(BASE + 'ort/ort.wasm.min.js');
+        ort.env.wasm.wasmPaths = new URL(BASE + 'ort/', location.href).href;
+        ort.env.wasm.numThreads = 1; // GitHub Pages no permite hilos (sin cross-origin isolation)
+        return ort.InferenceSession.create(MODEL, { executionProviders: ['wasm'] });
+      })();
+      sessionP.catch(() => { sessionP = null; });
+    }
+    return sessionP;
+  }
+
+  /** Clase (0..149) de cada celda de una rejilla de 128×128 sobre la foto. */
+  async function classify(src) {
+    const c = document.createElement('canvas');
+    c.width = SIZE; c.height = SIZE;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(src, 0, 0, SIZE, SIZE);
+    const px = g.getImageData(0, 0, SIZE, SIZE).data;
+    const mean = [0.485, 0.456, 0.406], std = [0.229, 0.224, 0.225];
+    const N = SIZE * SIZE, data = new Float32Array(3 * N);
+    for (let i = 0; i < N; i++) {
+      for (let k = 0; k < 3; k++) data[k * N + i] = (px[i * 4 + k] / 255 - mean[k]) / std[k];
+    }
+    const sess = await session();
+    const out = await sess.run({ [sess.inputNames[0]]: new ort.Tensor('float32', data, [1, 3, SIZE, SIZE]) });
+    const t = out[sess.outputNames[0]];
+    const [, C, h, w] = t.dims;
+    const L = t.data, M = w * h, lab = new Uint8Array(M);
+    for (let i = 0; i < M; i++) {
+      let best = 0, bv = -Infinity;
+      for (let k = 0; k < C; k++) { const v = L[k * M + i]; if (v > bv) { bv = v; best = k; } }
+      lab[i] = best;
+    }
+    return { w, h, lab };
+  }
+
+  /** Componentes conexas de una clase; descarta manchas pequeñas. */
+  function components(seg, cls, minFrac) {
+    const { w, h, lab } = seg, seen = new Uint8Array(w * h), out = [];
+    for (let s = 0; s < w * h; s++) {
+      if (seen[s] || lab[s] !== cls) continue;
+      const pix = [], stack = [s]; seen[s] = 1;
+      while (stack.length) {
+        const p = stack.pop(); pix.push(p);
+        const x = p % w, y = (p / w) | 0;
+        const nb = [x > 0 && p - 1, x < w - 1 && p + 1, y > 0 && p - w, y < h - 1 && p + w];
+        for (const q of nb) if (q !== false && !seen[q] && lab[q] === cls) { seen[q] = 1; stack.push(q); }
+      }
+      if (pix.length >= minFrac * w * h) out.push(pix);
+    }
+    return out;
+  }
+
+  /** Recta y = a + b·x ajustada con mínimos cuadrados; `keep` descarta puntos tapados por muebles. */
+  function fitLine(pts, keep) {
+    let use = pts;
+    let a = 0, b = 0;
+    for (let it = 0; it < 4; it++) {
+      const n = use.length;
+      if (n < 2) break;
+      let sx = 0, sy = 0, sxx = 0, sxy = 0;
+      for (const [x, y] of use) { sx += x; sy += y; sxx += x * x; sxy += x * y; }
+      const den = n * sxx - sx * sx;
+      b = den ? (n * sxy - sx * sy) / den : 0;
+      a = (sy - b * sx) / n;
+      if (!keep) break;
+      const next = pts.filter(([x, y]) => keep(y, a + b * x));
+      if (next.length < Math.max(3, pts.length * 0.3) || next.length === use.length) break;
+      use = next;
+    }
+    return { a, b, at: (x) => a + b * x };
+  }
+
+  function maskCanvas(seg, pix) {
+    const c = document.createElement('canvas');
+    c.width = seg.w; c.height = seg.h;
+    const g = c.getContext('2d');
+    const img = g.createImageData(seg.w, seg.h);
+    for (const p of pix) img.data[p * 4 + 3] = 255;
+    g.putImageData(img, 0, 0);
+    return c;
+  }
+
+  /** Piso: borde lejano horizontal y lados que convergen hacia el horizonte (cámara de frente).
+   *  La forma exacta (paredes, muebles) la da la máscara; el cuadrilátero solo da la perspectiva. */
+  function floorRegion(seg, comps) {
+    const { w, h } = seg;
+    const pix = comps.flat();
+    const top = new Array(w).fill(Infinity);
+    let yb = 0;
+    for (const p of pix) { const x = p % w, y = (p / w) | 0; if (y < top[x]) top[x] = y; if (y > yb) yb = y; }
+    yb += 1;
+    const cols = [];
+    for (let x = 0; x < w; x++) if (top[x] !== Infinity) cols.push(x);
+    if (cols.length < w * 0.15) return null;
+    const x0 = cols[0], x1 = cols[cols.length - 1] + 1;
+    const ytop = Math.min(...cols.map((x) => top[x])); // el cuadrilátero debe cubrir toda la máscara
+    if (yb - ytop < h * 0.06) return null;
+    const horizon = Math.min(ytop - (yb - ytop) * 0.6, h * 0.4);
+    const vx = (x0 + x1) / 2;
+    const t = (yb - horizon) / Math.max(1e-3, ytop - horizon);
+    const quad = [[x0, ytop], [x1, ytop], [vx + (x1 - vx) * t, yb], [vx + (x0 - vx) * t, yb]].map(([x, y]) => [x / w, y / h]);
+    return { quad, mask: maskCanvas(seg, pix), widthFrac: 1 };
+  }
+
+  /** Paredes: cada plano se separa por los quiebres de la línea pared-techo (esquinas del cuarto).
+   *  La perspectiva solo se toma de orillas confiables: donde la pared toca el techo o el piso. */
+  function wallRegions(seg, comps) {
+    const { w, h, lab } = seg, regions = [];
+    for (const pix of comps) {
+      const top = new Array(w).fill(Infinity), bottom = new Array(w).fill(-1);
+      for (const p of pix) { const x = p % w, y = (p / w) | 0; if (y < top[x]) top[x] = y; if (y > bottom[x]) bottom[x] = y; }
+      const cols = [];
+      for (let x = 0; x < w; x++) if (top[x] !== Infinity) cols.push(x);
+      if (cols.length < 6) continue;
+      const topOk = (x) => top[x] > 0 && lab[(top[x] - 1) * w + x] === CEILING;
+      const botOk = (x) => bottom[x] < h - 1 && lab[(bottom[x] + 1) * w + x] === FLOOR;
+      const pieces = [];
+      const split = (lo, hi) => {
+        const xs = cols.filter((x) => x >= lo && x <= hi);
+        const good = xs.filter(topOk);
+        if (good.length >= Math.max(8, xs.length * 0.5)) {
+          const line = fitLine(good.map((x) => [x, top[x]]));
+          let worst = -1, wx = -1;
+          for (const x of good) { const r = Math.abs(top[x] - line.at(x)); if (r > worst) { worst = r; wx = x; } }
+          if (worst > h * 0.035 && wx - lo > 8 && hi - wx > 8) { split(lo, wx); split(wx + 1, hi); return; }
+        }
+        if (xs.length) pieces.push([xs[0], xs[xs.length - 1]]);
+      };
+      split(cols[0], cols[cols.length - 1]);
+      for (const [x0, x1] of pieces) {
+        const xs = cols.filter((x) => x >= x0 && x <= x1);
+        const piecePix = pix.filter((p) => { const x = p % w; return x >= x0 && x <= x1; });
+        if (piecePix.length < w * h * 0.01) continue;
+        const enough = (n) => n >= Math.max(5, xs.length * 0.3);
+        const tg = xs.filter(topOk), bg = xs.filter(botOk);
+        let tl = enough(tg.length) ? fitLine(tg.map((x) => [x, top[x]])) : null;
+        let bl = enough(bg.length) ? fitLine(bg.map((x) => [x, bottom[x]]), (y, fy) => y >= fy - h * 0.02) : null;
+        // Orilla que no se ve: recta simétrica a la otra (o horizontal), pegada al extremo de la pared.
+        const slopeT = tl ? tl.b : bl ? -bl.b : 0;
+        const slopeB = bl ? bl.b : -slopeT;
+        if (!tl) { const c = Math.min(...xs.map((x) => top[x] - slopeT * x)); tl = { at: (x) => c + slopeT * x }; }
+        if (!bl) { const c = Math.max(...xs.map((x) => bottom[x] + 1 - slopeB * x)); bl = { at: (x) => c + slopeB * x }; }
+        // Recorre las rectas lo necesario para que el cuadrilátero cubra toda la máscara de esta pared.
+        const up = Math.max(0, ...xs.map((x) => tl.at(x) - top[x]));
+        const down = Math.max(0, ...xs.map((x) => bottom[x] + 1 - bl.at(x)));
+        const tl0 = tl, bl0 = bl;
+        tl = { at: (x) => tl0.at(x) - up };
+        bl = { at: (x) => bl0.at(x) + down };
+        const X1 = x1 + 1;
+        const quad = [[x0, tl.at(x0)], [X1, tl.at(X1)], [X1, bl.at(X1)], [x0, bl.at(x0)]]
+          .map(([x, y]) => [x / w, Math.max(-0.5 * h, Math.min(1.5 * h, y)) / h]);
+        if (quad[3][1] - quad[0][1] < 0.05 || quad[2][1] - quad[1][1] < 0.05) continue;
+        regions.push({ quad, mask: maskCanvas(seg, piecePix), px: X1 - x0 });
+      }
+    }
+    const widest = Math.max(1, ...regions.map((r) => r.px));
+    regions.forEach((r) => { r.widthFrac = r.px / widest; delete r.px; });
+    return regions.sort((a, b) => b.widthFrac - a.widthFrac);
+  }
+
+  /** Analiza la foto. Devuelve { piso: [zonas], muro: [zonas], floorTop, wallBox }. */
+  async function analyze(src) {
+    const seg = await classify(src);
+    const floorComps = components(seg, FLOOR, 0.01);
+    const floor = floorComps.length ? floorRegion(seg, floorComps) : null;
+    const walls = wallRegions(seg, components(seg, WALL, 0.01));
+    const count = (c) => seg.lab.reduce((n, v) => n + (v === c), 0);
+    return {
+      piso: floor ? [floor] : [],
+      muro: walls,
+      coverage: { piso: count(FLOOR) / seg.lab.length, muro: count(WALL) / seg.lab.length, techo: count(CEILING) / seg.lab.length },
+    };
+  }
+
+  return { analyze, warmup: () => session().then(() => true, () => false) };
+})();
