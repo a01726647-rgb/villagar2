@@ -57,3 +57,11 @@ Los precios son **de referencia**: pueden cambiar por promociones o existencias,
 - Render fotorrealista con un modelo de IA de edición de imágenes (inpainting) usando la foto y el producto elegido como referencia.
 - Cambiar el modelo SegFormer por uno con licencia comercial antes de usar la app en un negocio.
 - Guardar proyectos y enviar la cotización por correo o WhatsApp a un asesor.
+
+## Foto con IA generativa (Nano Banana / Gemini)
+
+En el resumen, la app puede pedir a la IA una foto fotorrealista del espacio con los productos elegidos. Mientras llega, se ve el montaje rápido, que también se usa si la IA falla. El precio siempre lo calcula la app.
+
+1. Publica el Worker de la carpeta [`worker/`](worker/README.md). Ahí se guarda tu clave de Gemini en secreto.
+2. Pon su URL en `public/config.js` → `aiEndpoint`.
+3. Para probarla en local: `GEMINI_API_KEY=tu-clave npm start`. `server.js` sirve `/api/ai` y activa la IA solo.

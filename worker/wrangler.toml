@@ -1,0 +1,16 @@
+name = "villagar-ai"
+main = "src/index.js"
+compatibility_date = "2025-06-01"
+
+[vars]
+# Verifica el ID exacto del modelo de imagen en https://aistudio.google.com (cambia seguido).
+MODEL = "gemini-2.5-flash-image"
+ALLOWED_ORIGINS = "https://a01726647-rgb.github.io,http://localhost:3000"
+
+# Máximo 6 fotos por minuto por persona (IP).
+[[ratelimits]]
+name = "RATE_LIMITER"
+namespace_id = "1001"
+simple = { limit = 6, period = 60 }
+
+# La clave NO va aquí. Guárdala con:  npx wrangler secret put GEMINI_API_KEY

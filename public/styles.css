@@ -121,6 +121,13 @@ h2 { font-size: 1.05rem; margin: 1.25rem 0 .6rem; }
 .summary-head { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
 .summary-head .row { margin: 0; }
 #finalImage { width: 100%; border-radius: 10px; display: block; }
+.final-wrap { position: relative; }
+.final-wrap.busy #finalImage { filter: saturate(.6) brightness(.92); transition: filter .3s; }
+.final-wrap.busy::after { content: ""; position: absolute; inset: 0; border-radius: 10px; background: linear-gradient(100deg, transparent 30%, rgba(255,255,255,.35) 50%, transparent 70%) 0 0 / 300% 100%; animation: shimmer 1.6s linear infinite; pointer-events: none; }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -200% 0; } }
+.ai-row { align-items: center; gap: .6rem; margin-top: .4rem; }
+.ai-row .seg-status { margin: 0; flex: 1 1 16rem; }
+@media (prefers-reduced-motion: reduce) { .final-wrap.busy::after { animation: none; } }
 .table-wrap { overflow-x: auto; margin-top: 1rem; }
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: .6rem .5rem; border-bottom: 1px solid var(--line); text-align: left; vertical-align: middle; }

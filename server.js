@@ -16,8 +16,32 @@ function send(res, { type, body }) {
   res.end(body);
 }
 
+// IA local (opcional): con GEMINI_API_KEY definida, /api/ai reenvía a Gemini y la app la usa sola.
+const AI_LOCAL = process.env.GEMINI_API_KEY || process.env.AI_LOCAL;
+const MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash-image';
+
+async function proxyAI(req, res) {
+  const chunks = [];
+  for await (const c of req) chunks.push(c);
+  const headers = { 'Content-Type': 'application/json' };
+  if (process.env.GEMINI_API_KEY) headers['x-goog-api-key'] = process.env.GEMINI_API_KEY;
+  try {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`,
+      { method: 'POST', headers, body: Buffer.concat(chunks) });
+    res.writeHead(r.status, { 'Content-Type': 'application/json' });
+    res.end(Buffer.from(await r.arrayBuffer()));
+  } catch (e) {
+    res.writeHead(502, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify({ error: { message: String(e.message || e) } }));
+  }
+}
+
 http.createServer((req, res) => {
   const u = new URL(req.url, 'http://localhost');
+  if (AI_LOCAL && u.pathname === '/api/ai' && req.method === 'POST') return proxyAI(req, res);
+  if (AI_LOCAL && u.pathname === '/config.js') {
+    return send(res, { type: TYPES['.js'], body: "window.VILLAGAR_CONFIG = { aiEndpoint: '/api/ai' };" });
+  }
   let file = path.normalize(path.join(ROOT, decodeURIComponent(u.pathname)));
   if (!file.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
   if (u.pathname.endsWith('/')) file = path.join(file, 'index.html');

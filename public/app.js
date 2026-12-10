@@ -796,10 +796,9 @@ function renderSummary() {
   let url = '';
   try { url = canvas.toDataURL('image/jpeg', 0.9); } catch { url = ''; }
   render();
-  $('#finalImage').src = url;
-  $('#finalImage').hidden = !url;
-  $('#downloadBtn').disabled = !url;
-  state.finalImage = url;
+  state.montage = url;
+  startAI();
+  showFinal();
 
   const spaceName = { bano: 'Baño', cocina: 'Cocina', sala: 'Sala / comedor', recamara: 'Recámara', exterior: 'Terraza / exterior' }[state.space] || '';
   const { l, w, h } = state.dims;
@@ -829,7 +828,57 @@ function renderSummary() {
   $('#priceNote').textContent = `Precios de referencia publicados en gilsa.com (${state.catalog.updated}), en pesos mexicanos. No incluyen instalación ni envío. Confirma precio, existencia y promociones directamente con Gilsa antes de comprar.`;
 }
 function renderSummaryTableOnly() {
-  const img = state.finalImage; renderSummary(); if (img) $('#finalImage').src = img; updateRunning();
+  renderSummary(); updateRunning();
+}
+
+/* ---------- vista con IA ---------- */
+function aiItems() {
+  const seen = new Set(), items = [];
+  state.layers.forEach((l) => {
+    if (!l.product) return;
+    const where = l.type === 'superficie' ? l.kind : 'objeto';
+    const k = where + ':' + l.product.id;
+    if (seen.has(k)) return; seen.add(k);
+    items.push({ product: l.product, where });
+  });
+  // pisos y muros primero: son lo que más cambia la foto
+  const order = { piso: 0, muro: 1, objeto: 2 };
+  return items.sort((a, b) => order[a.where] - order[b.where]).slice(0, 8);
+}
+
+/** Pide la imagen a la IA solo si cambió la foto o los productos. */
+function startAI() {
+  if (!window.AI || !AI.enabled() || !state.photo) { state.view = 'montaje'; return; }
+  const items = aiItems();
+  if (!items.length) { state.view = 'montaje'; return; }
+  const key = state.photoId + '|' + items.map((i) => i.where + ':' + i.product.id).join(',') + '|' + state.space;
+  if (state.ai && state.ai.key === key) return;
+  const job = { key, status: 'busy', url: '', error: '' };
+  state.ai = job; state.view = 'ai';
+  AI.generate({ photo: state.photo, items, space: state.space, dims: state.dims, loadImage })
+    .then((url) => { job.status = 'ok'; job.url = url; })
+    .catch((e) => { job.status = 'error'; job.error = e.message || String(e); console.warn('IA:', e); })
+    .finally(() => { if (state.ai === job) showFinal(); });
+}
+
+function showFinal() {
+  const ai = state.ai;
+  const useAI = state.view === 'ai' && ai && ai.status === 'ok';
+  const url = useAI ? ai.url : state.montage;
+  state.finalImage = url;
+  $('#finalImage').src = url || '';
+  $('#finalImage').hidden = !url;
+  $('#downloadBtn').disabled = !url;
+  const st = $('#aiStatus'), tg = $('#aiToggle');
+  const active = !!(ai && window.AI && AI.enabled() && state.view !== 'off');
+  $('#finalWrap').classList.toggle('busy', !!(active && ai.status === 'busy' && state.view === 'ai'));
+  st.hidden = !active; tg.hidden = !(ai && ai.status === 'ok');
+  if (!active) { $('#aiNote').hidden = true; return; }
+  if (ai.status === 'busy') { st.className = 'seg-status busy'; st.textContent = 'Creando la foto con IA… suele tardar entre 10 y 40 segundos. Mientras, ves un montaje rápido.'; }
+  else if (ai.status === 'ok') { st.className = 'seg-status ok'; st.textContent = useAI ? '✨ Vista generada con IA (imagen ilustrativa).' : 'Estás viendo el montaje rápido.'; }
+  else { st.className = 'seg-status warn'; st.textContent = 'No se pudo crear la foto con IA (' + ai.error + '). Te mostramos el montaje rápido.'; }
+  tg.textContent = useAI ? 'Ver montaje rápido' : 'Ver foto con IA ✨';
+  $('#aiNote').hidden = false;
 }
 
 /* ---------- pasos ---------- */
@@ -876,7 +925,7 @@ function analyzePhoto(img, sample) {
 }
 
 function setPhoto(img, sample) {
-  state.photo = img; state.sample = sample;
+  state.photo = img; state.sample = sample; state.photoId = (state.photoId || 0) + 1; state.ai = null;
   const prev = $('#photoPreview');
   prev.src = img instanceof HTMLCanvasElement ? img.toDataURL('image/jpeg', 0.85) : img.src;
   prev.hidden = false; $('#photoEmpty').hidden = true;
@@ -1034,6 +1083,7 @@ function init() {
   $('#back1').onclick = () => go(1);
   $('#toStep3').onclick = () => go(3);
   $('#back2').onclick = () => go(2);
+  $('#aiToggle').onclick = () => { state.view = state.view === 'ai' ? 'montaje' : 'ai'; showFinal(); };
   $('#wasteChk').onchange = renderSummaryTableOnly;
   $('#printBtn').onclick = () => window.print();
   $('#downloadBtn').onclick = async () => {
