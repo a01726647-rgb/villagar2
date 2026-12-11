@@ -27,7 +27,7 @@
   const SPACE = { otros: 'un espacio interior', bano: 'un baño', cocina: 'una cocina', sala: 'una sala / comedor', recamara: 'una recámara', exterior: 'una terraza / exterior' };
 
   // Dónde y cómo va cada producto de baño (por categoría del catálogo).
-  const OBJ_NAME = { lavabos: 'lavabo', sanitarios: 'sanitario', asientos: 'asiento de sanitario', 'muebles-bano': 'mueble de baño', botiquines: 'botiquín', espejos: 'espejo', tinas: 'tina', 'accesorios-bano': 'accesorio de baño' };
+  const OBJ_NAME = { lavabos: 'lavabo', sanitarios: 'sanitario', asientos: 'asiento de sanitario', 'muebles-bano': 'mueble de baño', botiquines: 'botiquín', espejos: 'espejo', 'griferia-lavabo': 'llave de lavabo', 'griferia-regadera': 'regadera', 'griferia-tina': 'grifería de tina', tinas: 'tina', 'accesorios-bano': 'accesorio de baño', complementos: 'complemento de grifería' };
   const OBJ = {
     lavabos: 'Si ya hay un lavabo, sustitúyelo por este en el mismo lugar; si no, ponlo contra una pared, a 80–85 cm del piso.',
     sanitarios: 'Si ya hay un sanitario (WC), sustitúyelo por este en el mismo lugar; si no, ponlo en el piso, pegado a una pared.',
@@ -35,8 +35,12 @@
     'muebles-bano': 'Si ya hay un mueble o lavabo, sustitúyelo por este en el mismo lugar; si no, ponlo contra una pared, apoyado o flotado según su diseño.',
     botiquines: 'Cuélgalo en la pared sobre el lavabo (sustituye el espejo o botiquín existente si lo hay).',
     espejos: 'Cuélgalo en la pared, centrado sobre el lavabo (sustituye el espejo existente si lo hay).',
+    'griferia-lavabo': 'Sustituye la llave del lavabo por esta; si no se ve un lavabo, colócala donde iría.',
+    'griferia-regadera': 'Sustituye la regadera / llaves de la ducha por esta; si no se ve la ducha, ponla en la pared de la zona de ducha.',
+    'griferia-tina': 'Sustituye la llave de la tina por esta.',
     tinas: 'Si hay tina, sustitúyela por esta; si no, ponla contra la pared más larga libre.',
     'accesorios-bano': 'Instálalo en la pared donde se usa normalmente (toallero junto a la ducha o lavabo, portarrollo junto al sanitario, etc.).',
+    complementos: 'Instálalo donde corresponde (brazo de regadera, contra del lavabo, etc.). Si es una pieza oculta, no cambies nada más.',
   };
 
   /** items: [{ product, where: 'piso'|'muro'|'objeto', img }] */
