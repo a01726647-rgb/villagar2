@@ -37,7 +37,7 @@ export default {
     try { form = await request.formData(); } catch { return json(400, 'Petición inválida'); }
     const images = form.getAll('image[]');
     if (!images.length || images.length > MAX_IMAGES) return json(400, 'Faltan imágenes o son demasiadas');
-    const prompt = String(form.get('prompt') || '').slice(0, 4000);
+    const prompt = String(form.get('prompt') || '').slice(0, 8000);
     if (!prompt) return json(400, 'Falta la instrucción');
 
     // El modelo y la calidad los decide el Worker, no la página (para controlar el costo).

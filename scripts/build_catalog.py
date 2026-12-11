@@ -36,12 +36,8 @@ CATEGORIES = [
     ("muebles-bano", "Muebles para baño", "objeto", "productos-de-agua/muebles-para-bano/mueble", ["bano"]),
     ("botiquines", "Botiquines", "objeto", "productos-de-agua/muebles-para-bano/botiquines", ["bano"]),
     ("espejos", "Espejos", "objeto", "productos-de-agua/accesorios/espejo", ["bano"]),
-    ("griferia-lavabo", "Grifería para lavabo", "objeto", "productos-de-agua/griferia/lavabo", ["bano"]),
-    ("griferia-regadera", "Regaderas", "objeto", "productos-de-agua/griferia/regadera", ["bano"]),
-    ("griferia-tina", "Grifería para tina", "objeto", "productos-de-agua/griferia/tina", ["bano"]),
     ("tinas", "Tinas", "objeto", "productos-de-agua/spa/tinas", ["bano"]),
     ("accesorios-bano", "Accesorios de baño", "objeto", "productos-de-agua/accesorios/accesorios", ["bano"]),
-    ("complementos", "Complementos de grifería", "objeto", "productos-de-agua/griferia/complementos", ["bano"]),
 ]
 
 ITEM_RE = re.compile(r"<input type='hidden' id='hidden-(\d+)' value='(.*?)' class='enhance-data")

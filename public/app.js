@@ -106,6 +106,10 @@ async function loadCatalog() {
   const byKey = {};
   state.catalog.categories.forEach((c) => (byKey[c.key] = c));
   state.catalog.byKey = byKey;
+  // Cifra de la portada: cuántos pisos y recubrimientos hay en el catálogo (redondeado hacia abajo).
+  const nSurf = state.catalog.products.filter((p) => byKey[p.cat] && byKey[p.cat].kind !== 'objeto').length;
+  const stat = document.getElementById('statSurfaces');
+  if (stat && nSurf >= 100) stat.textContent = '+' + (Math.floor(nSurf / 100) * 100).toLocaleString('es-MX');
   const d = new Date(state.catalog.updated + 'T12:00:00');
   $('#catalogSource').innerHTML = `Productos y precios de referencia tomados de <a href="${state.catalog.source}" target="_blank" rel="noopener">gilsa.com</a> el ${d.toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' })}.`;
 }
@@ -113,7 +117,7 @@ const catOf = (p) => state.catalog.byKey[p.cat];
 
 function spaceCategories() {
   const all = $('#allCats').checked || !state.space;
-  // Productos de baño (lavabos, sanitarios, grifería…) solo en "Baño"; pisos y paredes en todos los espacios.
+  // Productos de baño (lavabos, sanitarios, muebles…) solo en "Baño"; pisos y paredes en todos los espacios.
   return state.catalog.categories.filter((c) => (c.kind !== 'objeto' || state.space === 'bano') && (all || c.spaces.includes(state.space)));
 }
 function visibleCategories() {
@@ -389,7 +393,7 @@ function cancelMarking() {
 function placeObject(layer) {
   const seg = state.seg;
   if (!seg || !canvas.width) return;
-  const onWall = ['espejos', 'accesorios-bano', 'griferia-regadera', 'paneles-acusticos'].includes(layer.product.cat);
+  const onWall = ['espejos', 'accesorios-bano', 'paneles-acusticos'].includes(layer.product.cat);
   const others = state.layers.filter((l) => l.type === 'objeto').length;
   const hN = layer.w * canvas.width * (layer.img.height / layer.img.width) / canvas.height;
   const wall = seg.muro[0], floor = seg.piso[0];
@@ -406,8 +410,7 @@ function placeObject(layer) {
 }
 
 function defaultObjectWidth(p) {
-  return ({ 'muebles-bano': 0.3, sanitarios: 0.2, lavabos: 0.22, espejos: 0.22, tarjas: 0.28, 'paneles-acusticos': 0.1,
-    'griferia-lavabo': 0.08, 'griferia-cocina': 0.1, 'griferia-regadera': 0.12, 'accesorios-bano': 0.08 })[p.cat] || 0.2;
+  return ({ 'muebles-bano': 0.3, sanitarios: 0.2, lavabos: 0.22, espejos: 0.22, tarjas: 0.28, 'paneles-acusticos': 0.1, 'accesorios-bano': 0.08 })[p.cat] || 0.2;
 }
 
 function sortLayers() {
