@@ -5,7 +5,7 @@ Uso:  python3 scripts/build_catalog.py
 Lee las páginas de categoría (tienda Magento) y extrae nombre, precio, SKU,
 liga e imagen de cada producto. Los precios son de referencia.
 """
-import concurrent.futures, datetime, html, json, os, re, urllib.request
+import concurrent.futures, datetime, time, html, json, os, re, urllib.request
 
 BASE = "https://www.gilsa.com/"
 # clave, etiqueta, tipo (piso | muro | objeto), ruta en gilsa.com, espacios donde aplica
@@ -50,10 +50,16 @@ ITEM_RE = re.compile(r"<input type='hidden' id='hidden-(\d+)' value='(.*?)' clas
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "public")
 
 
-def fetch_bytes(url):
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (catalog builder)"})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        return r.read()
+def fetch_bytes(url, tries=4):
+    for i in range(tries):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (catalog builder)"})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return r.read()
+        except Exception:
+            if i == tries - 1:
+                raise
+            time.sleep(2 * (i + 1))
 
 
 def fetch(url):
@@ -66,7 +72,11 @@ def save_image(p):
     rel = "img/%s.jpg" % p["pid"]
     dest = os.path.join(ROOT, rel)
     if not os.path.exists(dest):
-        data = fetch_bytes(p["imgSrc"])
+        try:
+            data = fetch_bytes(p["imgSrc"])
+        except Exception as e:
+            print("  sin imagen:", p["url"], e)
+            return
         with open(dest, "wb") as f:
             f.write(data)
     p["img"] = rel
@@ -179,6 +189,7 @@ def main():
     os.makedirs(os.path.join(ROOT, "img"), exist_ok=True)
     with concurrent.futures.ThreadPoolExecutor(8) as ex:
         list(ex.map(save_image, products))
+    products = [p for p in products if p.get("img")]
     for p in products:
         p.pop("pid", None)
     out = {"source": BASE, "updated": datetime.date.today().isoformat(), "categories": cats, "products": products}
