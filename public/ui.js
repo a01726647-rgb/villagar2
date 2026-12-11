@@ -43,7 +43,7 @@
   let html = '';
   if (c.email) html += item('mail', `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>`);
   if (c.phone) html += item('phone', `<a href="tel:${esc(c.phone.replace(/[^\d+]/g, ''))}">${esc(c.phone)}</a>`);
-  if (c.whatsapp) html += item('phone', `<a href="https://wa.me/${esc(c.whatsapp.replace(/\D/g, ''))}" target="_blank" rel="noopener">WhatsApp</a>`);
+  if (c.whatsapp) html += item('phone', `<a href="https://wa.me/${esc(c.whatsapp.replace(/\D/g, ''))}" target="_blank" rel="noopener">WhatsApp${c.whatsappLabel ? ' ' + esc(c.whatsappLabel) : ''}</a>`);
   if (c.city) html += item('pin', esc(c.city));
   if (c.hours) html += `<li class="muted-li"><span>${esc(c.hours)}</span></li>`;
   list.innerHTML = html || item('spark', '<a href="#disenar">Inicia tu proyecto en línea</a>');

@@ -30,7 +30,7 @@ Abrir http://localhost:3000. Para probar desde el celular en la misma red, abrir
 
 ## Catálogo
 
-`public/data/catalog.json` y las fotos de `public/img/` se generan leyendo las páginas públicas de categorías de gilsa.com (516 productos en 18 categorías). Las fotos se guardan en el proyecto porque gilsa.com no permite que otros sitios lean sus imágenes desde el navegador (CORS), y la app las necesita para recortarlas y exportar la imagen final. Para actualizar productos y precios:
+`public/data/catalog.json` y las fotos de `public/img/` se generan leyendo las páginas públicas de categorías de gilsa.com (3,106 productos en 28 categorías). Las fotos se guardan en el proyecto porque gilsa.com no permite que otros sitios lean sus imágenes desde el navegador (CORS), y la app las necesita para recortarlas y exportar la imagen final. Para actualizar productos y precios:
 
 ```bash
 npm run catalogo

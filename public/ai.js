@@ -64,13 +64,14 @@
 La imagen 1 es la foto real de ${SPACE[space] || 'un espacio interior'} de un cliente. Edítala para mostrar cómo quedaría instalado con estos productos de la tienda Gilsa:
 ${lines.join('\n')}
 
-Cómo hacerlo (muy importante):
-- Es una EDICIÓN de la imagen 1, no una foto nueva: mismo encuadre, mismo lente y misma posición de cámara, sin zoom ni recorte. Cada mueble, silla, persona, lámpara, pantalla y objeto queda exactamente en su lugar, tamaño y forma${objs ? ' (salvo los que se sustituyen por productos de la lista).\n- Los productos de baño de la lista van integrados de forma realista: con la misma forma, color y acabado de su foto, bien apoyados o empotrados, con sombra de contacto, sin flotar y a su tamaño real.' : '.'}
-- Perspectiva: primero identifica las esquinas del cuarto (donde se juntan dos paredes, y donde la pared se junta con el piso y con el techo). Las juntas de las losetas deben seguir esa geometría: en el piso convergen hacia el mismo punto de fuga que las líneas del cuarto; en cada pared siguen el plano de esa pared y cambian de dirección exactamente en la esquina.
-- Esquinas limpias: el recubrimiento llega justo a cada esquina y a cada borde, sin huecos, manchas, bordes difusos ni material encimado sobre otra superficie. Conserva o agrega un zoclo recto entre pared y piso.
-- Copia fielmente el color, el veteado, el relieve y el acabado de cada producto de su foto de referencia.${medidas}
-- Mantén la iluminación original: las mismas luces, sombras de los muebles sobre el piso nuevo y reflejos suaves según el acabado (mate o brillante).
-- Resultado fotorrealista, como una foto profesional de catálogo. Sin texto, sin marcas de agua, sin marcos.`;
+Reglas (muy importante):
+- Es una EDICIÓN de la imagen 1: mismo encuadre, lente y posición de cámara, sin zoom ni recorte. Todo mueble, persona, lámpara y objeto queda en su lugar, tamaño y forma${objs ? ' (salvo los que se sustituyen).\n- Los productos de baño se ven realmente instalados: misma forma, color y acabado de su foto, tamaño real en proporción al cuarto, en la perspectiva de la cámara, apoyados o empotrados, con sombra de contacto, sin flotar ni verse recortados o pegados.' : '.'}
+- Perspectiva: ubica las esquinas del cuarto (pared con pared, pared con piso y con techo). En el piso las juntas convergen al mismo punto de fuga que las líneas del cuarto; en cada pared siguen su plano y cambian de dirección justo en la esquina.
+- Bordes limpios: el material llega exacto a cada esquina y borde, sin huecos, manchas ni bordes difusos. Zoclo recto entre pared y piso.
+- Material real, no pintura: piezas individuales (losetas, tablas o paneles) con juntas finas, rectas y visibles, y una variación de tono muy ligera entre piezas, como en una instalación real; nunca una superficie lisa o borrosa. Copia el color, veteado, relieve y acabado de la foto del producto, pero úsala solo como muestra: no copies su fondo ni su luz.${medidas}
+- Luz: las mismas fuentes, dirección, intensidad y temperatura de color de la imagen 1. El material nuevo es más claro cerca de ventanas y lámparas, tiene sombras suaves en esquinas y bajo los muebles, y refleja las luces del cuarto solo si su acabado es brillante.
+- Debe parecer una FOTO REAL tomada con el mismo teléfono, no un render 3D: misma nitidez, grano, exposición y balance de blancos de la imagen 1. Sin colores saturados, superficies plásticas, brillo exagerado ni aspecto retocado. Lo que no se cambia queda idéntico a la imagen 1.
+- Sin texto, marcas de agua ni marcos.`;
   }
 
   function toBlob(img, max, quality) {

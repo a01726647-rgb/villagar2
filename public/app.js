@@ -106,6 +106,10 @@ async function loadCatalog() {
   const byKey = {};
   state.catalog.categories.forEach((c) => (byKey[c.key] = c));
   state.catalog.byKey = byKey;
+  // Cifra de la portada: cuántos pisos y recubrimientos hay en el catálogo (redondeado hacia abajo).
+  const nSurf = state.catalog.products.filter((p) => byKey[p.cat] && byKey[p.cat].kind !== 'objeto').length;
+  const stat = document.getElementById('statSurfaces');
+  if (stat && nSurf >= 100) stat.textContent = '+' + (Math.floor(nSurf / 100) * 100).toLocaleString('es-MX');
   const d = new Date(state.catalog.updated + 'T12:00:00');
   $('#catalogSource').innerHTML = `Productos y precios de referencia tomados de <a href="${state.catalog.source}" target="_blank" rel="noopener">gilsa.com</a> el ${d.toLocaleDateString('es-MX', { day: 'numeric', month: 'long', year: 'numeric' })}.`;
 }
@@ -1008,7 +1012,23 @@ function renderSummary() {
   });
   const total = ls.reduce((s, x) => s + x.subtotal, 0);
   $('#grandTotal').textContent = fmt.format(total);
+  updateWhatsApp(ls, total, spaceName);
   $('#priceNote').textContent = `Precios de referencia publicados en gilsa.com (${state.catalog.updated}), en pesos mexicanos con IVA. No incluyen instalación ni envío. Confirma precio, existencia y promociones directamente con Gilsa antes de comprar.`;
+}
+/** Botón "Enviar cotización por WhatsApp": abre WhatsApp con la lista de productos y el total ya escritos. */
+function updateWhatsApp(ls, total, spaceName) {
+  const btn = $('#waBtn');
+  const num = String(((window.VILLAGAR_CONFIG || {}).company || {}).whatsapp || '').replace(/\D/g, '');
+  btn.hidden = !num || !ls.length;
+  if (btn.hidden) return;
+  const { l, w, h } = state.dims;
+  const items = ls.map((x) => {
+    const qty = x.l.type === 'objeto' ? `${x.units} ${x.unitText}`
+      : x.p.m2PerBox ? `${x.units} ${x.unitText}` : `${fmtNum(x.units)} m²`;
+    return `• ${x.p.name} (SKU ${x.p.sku}): ${qty} · ${fmt.format(x.subtotal)}`;
+  });
+  const msg = `Hola, me interesa esta cotización de Villagar:\n${spaceName} de ${fmtNum(l)} × ${fmtNum(w)} m, altura ${fmtNum(h)} m\n\n${items.join('\n')}\n\nTotal estimado: ${fmt.format(total)} (con IVA, sin instalación ni envío)`;
+  btn.href = `https://wa.me/${num}?text=${encodeURIComponent(msg)}`;
 }
 function renderSummaryTableOnly() {
   renderSummary(); updateRunning();

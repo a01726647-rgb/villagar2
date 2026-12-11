@@ -8,9 +8,10 @@ window.VILLAGAR_CONFIG = {
 
   // Datos de contacto que aparecen en el pie de página. Los campos vacíos no se muestran.
   company: {
-    email: '',              // ej. 'hola@villagar.mx'
+    email: 'servicioalcliente@gilsa.com',
     phone: '',              // ej. '+52 81 1234 5678'
-    whatsapp: '',           // número con lada, ej. '5218112345678'
+    whatsapp: '528119990000',       // número con lada de país (52 + 10 dígitos)
+    whatsappLabel: '811 999 0000',  // cómo se muestra el número
     city: '',               // ej. 'Monterrey, Nuevo León'
     hours: '',              // ej. 'Lunes a viernes · 9:00 a 18:00'
   },
