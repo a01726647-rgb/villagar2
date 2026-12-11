@@ -58,14 +58,14 @@
       const how = OBJ[p.cat] || 'Colócalo una sola vez, en el lugar más lógico del baño.';
       return `- Imagen ${n} = ${(OBJ_NAME[p.cat] || 'PRODUCTO').toUpperCase()}: "${p.name}"${p.formato ? ` (medidas ${p.formato})` : ''}. ${how}`;
     });
+    const objs = items.some((it) => it.where === 'objeto');
     const medidas = dims && dims.l && dims.w ? `\n- El cuarto mide aprox. ${dims.l} × ${dims.w} m${dims.h ? ` y ${dims.h} m de alto` : ''}: calcula cuántas piezas caben y dibújalas a ese tamaño real, con juntas finas y rectas.` : '';
     return `Eres un fotógrafo y visualizador profesional de remodelación de interiores.
 La imagen 1 es la foto real de ${SPACE[space] || 'un espacio interior'} de un cliente. Edítala para mostrar cómo quedaría instalado con estos productos de la tienda Gilsa:
 ${lines.join('\n')}
 
 Cómo hacerlo (muy importante):
-- Es una EDICIÓN de la imagen 1, no una foto nueva: mismo encuadre, mismo lente y misma posición de cámara, sin zoom ni recorte. Cada mueble, silla, persona, lámpara, pantalla y objeto queda exactamente en su lugar, tamaño y forma (salvo los que se sustituyen por productos de la lista).
-- Los productos de baño de la lista van integrados de forma realista: con la misma forma, color y acabado de su foto, bien apoyados o empotrados, con sombra de contacto, sin flotar y a su tamaño real.
+- Es una EDICIÓN de la imagen 1, no una foto nueva: mismo encuadre, mismo lente y misma posición de cámara, sin zoom ni recorte. Cada mueble, silla, persona, lámpara, pantalla y objeto queda exactamente en su lugar, tamaño y forma${objs ? ' (salvo los que se sustituyen por productos de la lista).\n- Los productos de baño de la lista van integrados de forma realista: con la misma forma, color y acabado de su foto, bien apoyados o empotrados, con sombra de contacto, sin flotar y a su tamaño real.' : '.'}
 - Perspectiva: primero identifica las esquinas del cuarto (donde se juntan dos paredes, y donde la pared se junta con el piso y con el techo). Las juntas de las losetas deben seguir esa geometría: en el piso convergen hacia el mismo punto de fuga que las líneas del cuarto; en cada pared siguen el plano de esa pared y cambian de dirección exactamente en la esquina.
 - Esquinas limpias: el recubrimiento llega justo a cada esquina y a cada borde, sin huecos, manchas, bordes difusos ni material encimado sobre otra superficie. Conserva o agrega un zoclo recto entre pared y piso.
 - Copia fielmente el color, el veteado, el relieve y el acabado de cada producto de su foto de referencia.${medidas}
