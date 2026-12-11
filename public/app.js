@@ -13,7 +13,8 @@ const fmtNum = (n, d = 2) => n.toLocaleString('es-MX', { maximumFractionDigits: 
 const state = {
   photo: null,          // HTMLImageElement | HTMLCanvasElement
   sample: false,
-  space: 'bano',        // por ahora solo baños
+  space: null,          // 'bano' | 'otros' (lo propone la detección de la foto; el cliente lo puede cambiar)
+  roomType: null,       // en "Otros espacios": oficina | sala | comedor | recamara | cocina | exterior | otro
   dims: { l: 3, w: 2.5, h: 2.4 },
   catalog: null,
   cat: null,            // categoría activa
@@ -118,8 +119,22 @@ const catOf = (p) => state.catalog.byKey[p.cat];
 function spaceCategories() {
   const all = $('#allCats').checked || !state.space;
   // Productos de baño (lavabos, sanitarios, grifería…) solo en "Baño"; pisos y paredes en todos los espacios.
-  return state.catalog.categories.filter((c) => (c.kind !== 'objeto' || state.space === 'bano') && (all || c.spaces.includes(state.space)));
+  const fit = state.space === 'otros' && ROOM_CATS[state.roomType];
+  return state.catalog.categories.filter((c) => (c.kind !== 'objeto' || state.space === 'bano') && (all || (c.spaces.includes(state.space) && (!fit || fit.includes(c.key)))));
 }
+/** Qué pisos y recubrimientos se usan de verdad en cada tipo de espacio (nada de mosaico de alberca o azulejo de baño en una oficina). */
+const ROOM_CATS = {
+  oficina: ['piso-porcelanico', 'piso-gres', 'vinilico-spc', 'laminados', 'madera-ingenieria', 'panel-wpc', 'piedra-natural', 'muro-porcelanico', 'brick'],
+  sala: ['piso-porcelanico', 'piso-gres', 'vinilico-spc', 'laminados', 'madera-ingenieria', 'panel-wpc', 'piedra-natural', 'muro-porcelanico', 'brick'],
+  comedor: ['piso-porcelanico', 'piso-gres', 'vinilico-spc', 'laminados', 'madera-ingenieria', 'panel-wpc', 'piedra-natural', 'muro-porcelanico', 'brick'],
+  recamara: ['laminados', 'madera-ingenieria', 'vinilico-spc', 'piso-porcelanico', 'piso-gres', 'panel-wpc', 'piedra-natural', 'brick'],
+  cocina: ['piso-porcelanico', 'piso-gres', 'piso-ceramico', 'vinilico-spc', 'vinilico-pvc', 'brick', 'malla', 'muro-ceramico', 'muro-porcelanico'],
+  exterior: ['pavers', 'deck', 'piso-gres', 'piso-porcelanico', 'piedra-natural', 'brick'],
+  otro: ['piso-porcelanico', 'piso-gres', 'piso-ceramico', 'vinilico-spc', 'vinilico-pvc', 'laminados', 'madera-ingenieria', 'panel-wpc', 'piedra-natural', 'muro-porcelanico', 'brick'],
+};
+/** Lo que se le dice a la IA: el baño, o el tipo de espacio detectado. */
+const roomSpace = () => (state.space === 'bano' ? 'bano' : state.roomType || 'otro');
+
 function visibleCategories() {
   const ofMode = (cats) => cats.filter((c) => c.kind === state.mode);
   const cats = ofMode(spaceCategories());
@@ -1175,7 +1190,7 @@ function startAI() {
   const job = { key, status: 'busy', url: '', error: '', img: null,
     layers: state.layers.map((l) => ({ ...l })), qty: { ...state.qty } };
   state.ai = job; state.view = 'ai';
-  AI.generate({ photo: state.photo, items, space: state.space, dims: state.dims, loadImage })
+  AI.generate({ photo: state.photo, items, space: roomSpace(), dims: state.dims, loadImage })
     .then((url) => new Promise((res, rej) => { const im = new Image(); im.onload = () => res([url, im]); im.onerror = rej; im.src = url; }))
     .then(([url, im]) => { job.status = 'ok'; job.url = url; job.img = im; aiCache.set(key, job); addVersion(job); })
     .catch((e) => { job.status = 'error'; job.error = aiErrorText(e); console.warn('IA:', e); })
@@ -1347,6 +1362,38 @@ function readDims() {
 }
 
 /** Busca piso y paredes en cuanto se carga la foto, para que al elegir un producto ya estén listos. */
+/* ---------- ¿qué espacio es la foto? (baño, oficina, sala…) ---------- */
+function updateRoomNote() {
+  const box = $('#roomDetect'), d = state.detected;
+  $('#roomTypeWrap').hidden = state.space !== 'otros';
+  if (!d || d.pending) { box.hidden = !(d && d.pending); box.className = 'room-detect small busy'; box.textContent = 'Revisando qué espacio es tu foto…'; return; }
+  box.hidden = false;
+  const seen = d.found.length ? ` (vemos ${d.found.join(', ')})` : '';
+  const wrong = state.space === 'bano' && d.type !== 'bano' && d.type !== 'otro';
+  box.className = 'room-detect small' + (wrong ? ' warn' : ' ok');
+  box.textContent = wrong
+    ? `Tu foto parece ${d.label.toLowerCase()}${seen}, no un baño. Elige "Otros espacios" para no ver lavabos ni sanitarios.`
+    : d.type === 'otro' ? 'Elige el tipo de espacio de tu foto.' : `Detectamos: ${d.label}${seen}.`;
+}
+function detectRoom(img, sample) {
+  state.detected = null;
+  if (typeof SEG === 'undefined' || !SEG.roomType) return;
+  const id = state.photoId;
+  state.detected = { pending: true }; updateRoomNote();
+  const src = img instanceof HTMLCanvasElement ? img : img;
+  SEG.roomType(src).then((r) => {
+    if (state.photoId !== id) return;
+    state.detected = r;
+    if (!state.roomByUser && r.type !== 'bano') state.roomType = r.type;
+    if (!state.spaceByUser) {
+      const want = r.type === 'bano' ? 'bano' : r.type === 'otro' ? null : 'otros';
+      if (want) document.querySelector(`#spaceChips button[data-space="${want}"]`).click();
+    }
+    $('#roomType').value = state.roomType || 'otro';
+    updateRoomNote();
+  }).catch((e) => { console.warn('Detección de espacio:', e); if (state.photoId === id) { state.detected = null; updateRoomNote(); $('#roomDetect').hidden = true; } });
+}
+
 function analyzePhoto(img, sample) {
   state.seg = null;
   state.layers.forEach((l) => { if (l.type === 'superficie') l.regions = null; });
@@ -1379,6 +1426,8 @@ function setPhoto(img, sample) {
   prev.hidden = false; $('#photoEmpty').hidden = true;
   state.marked = {};
   analyzePhoto(img, sample);
+  state.spaceByUser = !!state.spaceByUser && !!state.space; // si ya eligió, respetamos su elección
+  detectRoom(img, sample);
   state.layers.forEach((l) => { if (l.type === 'superficie') l.quad = defaultQuad(l.kind); });
   setupCanvas();
 }
@@ -1504,10 +1553,14 @@ function init() {
   if (typeof SEG !== 'undefined' && !aiMode() && USE_AUTO_SEG) setTimeout(() => SEG.warmup(), 1500); // descarga el modelo mientras llenan el paso 1
   $('#sampleBtn').onclick = () => setPhoto(sampleRoom(), true);
   document.querySelectorAll('#spaceChips button').forEach((b) => {
-    b.onclick = () => {
+    b.onclick = (e) => {
+      if (e && e.isTrusted) state.spaceByUser = true; // ya no lo cambia la detección automática
       state.space = b.dataset.space;
       document.querySelectorAll('#spaceChips button').forEach((x) => x.classList.toggle('on', x === b));
       state.cat = null;
+      if (state.space === 'otros' && !state.roomType) state.roomType = 'otro';
+      $('#roomType').value = state.roomType || 'otro';
+      updateRoomNote();
       if (state.space !== 'bano') {
         // "Otros espacios" solo lleva pisos y paredes: quitamos los productos de baño que hubiera.
         const had = state.layers.some((l) => l.type === 'objeto');
@@ -1519,6 +1572,7 @@ function init() {
       if (state.catalog) { renderTabs(); renderGrid(); }
     };
   });
+  $('#roomType').onchange = (e) => { state.roomType = e.target.value; state.roomByUser = true; state.cat = null; updateRoomNote(); if (state.catalog) { renderTabs(); renderGrid(); } if (window.COMBOS) COMBOS.sync(); };
   ['#dimL', '#dimW', '#dimH'].forEach((s) => ($(s).oninput = readDims));
   $('#toStep2').onclick = () => {
     const errs = [];

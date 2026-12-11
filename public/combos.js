@@ -88,10 +88,10 @@
   };
   const PAL = {
     marmolBlanco: { name: 'Mármol blanco y cromo', floor: { colors: ['Blanco', 'Gris'], look: 'marmol', finish: ['Pulido', 'Brillante', 'Satinado'], big: true },
-      wall: { colors: ['Blanco'], finish: ['Brillante', 'Pulido', 'Mate'] }, metal: ['Cromo', 'Plata', 'Niquel'], fixture: ['Blanco'], wood: ['Blanco', 'Gris'],
+      wall: { colors: ['Blanco'], look: 'marmol', finish: ['Brillante', 'Pulido', 'Mate'] }, metal: ['Cromo', 'Plata', 'Niquel'], fixture: ['Blanco'], wood: ['Blanco', 'Gris'],
       swatch: ['#f4f2ee', '#c9ccce', '#e6e8ea'] },
     marmolOro: { name: 'Mármol cálido y dorado', floor: { colors: ['Beige', 'Blanco'], look: 'marmol', finish: ['Pulido', 'Brillante', 'Satinado'], big: true },
-      wall: { colors: ['Beige', 'Blanco'], finish: ['Mate', 'Satinado', 'Brillante'] }, metal: ['Oro', 'Latón', 'Bronce', 'Oro rosado'], fixture: ['Blanco', 'Beige'], wood: ['Café', 'Beige'],
+      wall: { colors: ['Beige', 'Blanco'], look: 'marmol', finish: ['Mate', 'Satinado', 'Brillante'] }, metal: ['Oro', 'Latón', 'Bronce', 'Oro rosado'], fixture: ['Blanco', 'Beige'], wood: ['Café', 'Beige'],
       swatch: ['#efe4d0', '#c9a43a', '#7a5a3a'] },
     madera: { name: 'Madera natural', floor: { colors: ['Café', 'Beige'], look: 'madera', forma: 'Tablón' },
       wall: { colors: ['Blanco', 'Beige'], finish: ['Mate', 'Satinado'] }, metal: ['Negro', 'Cromo'], fixture: ['Blanco'], wood: ['Café', 'Beige'],
@@ -108,6 +108,12 @@
     azul: { name: 'Acento azul', floor: { colors: ['Blanco', 'Gris'] },
       wall: { colors: ['Azul'], cats: ['brick', 'malla', 'muro-ceramico', 'muro-porcelanico'] }, metal: ['Cromo', 'Plata', 'Negro'], fixture: ['Blanco'], wood: ['Blanco', 'Gris'],
       swatch: ['#3a6ea5', '#f4f4f2', '#b9bcbf'] },
+    piedra: { name: 'Piedra natural de acento', floor: { colors: ['Gris', 'Beige'], look: 'cemento', finish: ['Mate'], big: true },
+      wall: { colors: ['Gris', 'Multicolor', 'Beige', 'Negro', 'Blanco', 'Bicolor'], cats: ['piedra-natural'] }, metal: ['Negro', 'Cromo'], fixture: ['Blanco'], wood: ['Café', 'Gris'],
+      swatch: ['#8d8a84', '#c9b9a0', '#3b3b3b'] },
+    maderaMuro: { name: 'Muro de madera', floor: { colors: ['Gris', 'Beige'], look: 'cemento', big: true },
+      wall: { colors: ['Café', 'Beige'], cats: ['panel-wpc'] }, metal: ['Negro', 'Cromo'], fixture: ['Blanco'], wood: ['Café'],
+      swatch: ['#7a5a3a', '#9a9a96', '#e9e6df'] },
     blancoCromo: { name: 'Blanco y cromo', floor: { colors: ['Blanco', 'Beige', 'Gris'] },
       wall: { colors: ['Blanco'] }, metal: ['Cromo'], fixture: ['Blanco'], wood: ['Blanco', 'Gris', 'Café'],
       swatch: ['#ffffff', '#d7d9db', '#9ba1a6'] },
@@ -117,14 +123,21 @@
   function plan(a) {
     const warm = a.tone === 'cálido', cool = a.tone === 'frío';
     const elegant = warm ? 'marmolOro' : 'marmolBlanco';
-    const bold = !a.light ? 'verde' : warm ? 'negroOro' : (/azul/.test(a.walls) ? 'verde' : 'azul');
+    const room = state.space === 'bano' ? 'bano' : state.roomType || 'otro';
+    // En oficinas, salas, recámaras… lo llamativo es un muro de piedra o de madera, no azulejo de color.
+    const bold = room === 'bano' || room === 'cocina'
+      ? (!a.light ? 'verde' : warm ? 'negroOro' : (/azul/.test(a.walls) ? 'verde' : 'azul'))
+      : (warm ? 'maderaMuro' : 'piedra');
+    const wallWord = room === 'bano' ? 'paredes' : room === 'cocina' ? 'salpicadero' : 'pared de acento';
     const harmony = warm || /café|beige|arena/.test(a.floor) ? 'madera' : cool ? 'cemento' : (elegant === 'marmolBlanco' ? 'cemento' : 'madera');
     return [
       { id: 'elegante', badge: 'Elegante', pal: elegant, q: 0.72,
         why: `Materiales tipo mármol en formato grande y metales ${warm ? 'dorados que realzan la calidez' : 'cromados que reflejan la luz'} de tu espacio: un acabado de hotel boutique.` },
       { id: 'llamativa', badge: 'Llamativa', pal: bold, q: 0.55,
         why: bold === 'negroOro' ? 'Un piso oscuro con paredes blancas brillantes y detalles dorados crea un contraste que no pasa desapercibido.'
-          : `Una pared de acento en ${bold === 'verde' ? 'verde' : 'azul'} con piso claro le da personalidad a tu espacio${a.light ? '' : ' y lo ilumina'}.` },
+          : bold === 'piedra' ? 'Una pared de acento en piedra natural con piso tipo concreto: textura y carácter, como en los corporativos y lobbies de diseño.'
+          : bold === 'maderaMuro' ? 'Un muro de madera con piso gris tipo concreto: cálido, sobrio y muy usado en salas de juntas y estancias modernas.'
+          : `Un ${wallWord} en ${bold === 'verde' ? 'verde' : 'azul'} con piso claro le da personalidad a tu espacio${a.light ? '' : ' y lo ilumina'}.` },
       { id: 'armonia', badge: 'En armonía con tu foto', pal: harmony, q: 0.45,
         why: `Sigue los tonos ${a.tone}s que ya tiene tu espacio (paredes ${a.walls}, piso ${a.floor}) para un cambio que se siente natural.` },
       { id: 'precio', badge: 'Mejor precio', pal: 'blancoCromo', q: 0.06,
@@ -151,10 +164,19 @@
 
   /** Piso o pared: categoría del espacio, color de la paleta, y de preferencia el "look" (mármol, madera…), acabado y formato. */
   function surface(kind, spec, q, avoid) {
-    const cats = state.catalog.categories.filter((c) => c.kind === kind && c.spaces.includes(state.space) && (!spec.cats || spec.cats.includes(c.key))).map((c) => c.key);
-    let list = state.catalog.products.filter((p) => cats.includes(p.cat) && valid(p) && p.m2PerBox && p.id !== avoid);
-    list = list.filter((p) => spec.colors.includes(attr(p, 'color')));
+    const room = state.space === 'otros' && typeof ROOM_CATS !== 'undefined' ? ROOM_CATS[state.roomType || 'otro'] : null;
+    let cats = state.catalog.categories.filter((c) => c.kind === kind && c.spaces.includes(state.space) && (!room || room.includes(c.key))).map((c) => c.key);
+    if (spec.cats && cats.some((k) => spec.cats.includes(k))) cats = cats.filter((k) => spec.cats.includes(k));
+    const all = state.catalog.products.filter((p) => cats.includes(p.cat) && valid(p) && p.m2PerBox && p.id !== avoid);
+    let list = all.filter((p) => spec.colors.includes(attr(p, 'color')));
+    if (!list.length) list = all.filter((p) => ['Blanco', 'Beige', 'Gris'].includes(attr(p, 'color')));
+    if (!list.length) list = all;
     if (!list.length) return null;
+    // Fuera de baño y cocina: muros de formato grande, panel o piedra (el brick solo si la paleta lo pide).
+    if (kind === 'muro' && room && state.roomType !== 'cocina') {
+      list = prefer(list, (p) => p.cat !== 'brick' || (spec.cats || []).includes('brick'));
+      list = prefer(list, (p) => p.cat !== 'muro-porcelanico' || (p.tile && Math.max(...p.tile.map(Number)) >= 60));
+    }
     if (spec.look) list = prefer(list, (p) => LOOK[spec.look].test(p.name) || (spec.look === 'madera' && attr(p, 'forma') === 'Tablón'));
     if (spec.forma) list = prefer(list, (p) => attr(p, 'forma') === spec.forma);
     if (spec.finish) list = prefer(list, (p) => spec.finish.includes(attr(p, 'acabado')));
@@ -312,7 +334,7 @@
   function runAI(c) {
     if (!AI.enabled()) return;
     c.status = 'busy'; renderCombos();
-    AI.generate({ photo: state.photo, items: aiItemsOf(c), space: state.space, dims: state.dims, loadImage })
+    AI.generate({ photo: state.photo, items: aiItemsOf(c), space: typeof roomSpace === 'function' ? roomSpace() : state.space, dims: state.dims, loadImage })
       .then((url) => { c.status = 'ok'; c.url = url; })
       .catch((e) => { c.status = 'error'; console.warn('IA combinación:', e); })
       .finally(() => { if (combos.includes(c)) renderCombos(); });
@@ -321,7 +343,9 @@
   function create() {
     if (!state.photo || !state.catalog) return;
     analysis = analyze(state.photo);
-    forPhoto = state.photoId; forSpace = state.space;
+    forPhoto = state.photoId; forSpace = state.space + '|' + state.roomType;
+    const d = state.detected;
+    if (d && d.label && !d.pending && d.type !== 'otro' && (state.space === 'bano') === (d.type === 'bano')) analysis.text = `Detectamos ${d.label.toLowerCase()}. ` + analysis.text;
     combos = plan(analysis).map(buildCombo).filter((c) => c.items.length >= 2);
     renderAnalysis();
     $('#comboBtn').innerHTML = '<svg class="ic"><use href="#i-spark"/></svg> Volver a crear';
@@ -365,7 +389,7 @@
 
   /** Botón grande de arriba: crea las propuestas (si hace falta) y baja a verlas. */
   function goToCombos() {
-    if (forPhoto !== state.photoId || forSpace !== state.space || !combos.length) create();
+    if (forPhoto !== state.photoId || forSpace !== state.space + '|' + state.roomType || !combos.length) create();
     const sec = $('#combos');
     window.scrollTo({ top: sec.getBoundingClientRect().top + window.scrollY - (document.querySelector('.site-header')?.offsetHeight || 0) - 12, behavior: 'smooth' });
   }
@@ -379,13 +403,14 @@
     const cta = $('#comboCta');
     if (cta) {
       cta.hidden = !show;
-      const what = state.space === 'bano' ? 'piso, pared, lavabo, grifería, sanitario, regadera y accesorios' : 'piso y pared';
+      const what = state.space === 'bano' ? 'piso, pared, lavabo, grifería, sanitario, regadera y accesorios'
+        : state.roomType === 'cocina' ? 'piso y salpicadero' : 'piso y pared de acento';
       cta.querySelector('.cta-what').textContent = what;
     }
     $('#combosLead').textContent = state.space === 'bano'
       ? 'Leemos los colores y la luz de tu foto y armamos 4 propuestas completas —piso, pared, lavabo o mueble, llave, sanitario, regadera, espejo y toallero— que combinan entre sí. Todo es del catálogo real de Gilsa, con su foto, SKU y precio, y cada propuesta se muestra en tu foto.'
-      : 'Leemos los colores y la luz de tu foto y armamos 4 propuestas de piso y pared que combinan entre sí. Todo es del catálogo real de Gilsa, con su foto, SKU y precio, y cada propuesta se muestra en tu foto.';
-    if ((forPhoto !== state.photoId || forSpace !== state.space) && combos.length) {
+      : 'Leemos los colores y la luz de tu foto y armamos 4 propuestas de piso y pared de acento con materiales que de verdad se usan en ese tipo de espacio. Todo es del catálogo real de Gilsa, con su foto, SKU y precio, y cada propuesta se muestra en tu foto.';
+    if ((forPhoto !== state.photoId || forSpace !== state.space + '|' + state.roomType) && combos.length) {
       combos = []; forPhoto = -1; forSpace = '';
       $('#comboGrid').innerHTML = ''; $('#comboCompare').hidden = true; $('#comboAnalysis').hidden = true;
       $('#comboBtn').innerHTML = '<svg class="ic"><use href="#i-spark"/></svg> Crear combinaciones';

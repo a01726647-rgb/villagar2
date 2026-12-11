@@ -10,7 +10,7 @@
   <link rel="preload" href="fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/cormorant-garamond-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='6' fill='%2314261d'/%3E%3Cpath d='M11 11l9 18 9-18' fill='none' stroke='%23fff' stroke-width='2.4'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="styles.css?v=20">
+  <link rel="stylesheet" href="styles.css?v=21">
 </head>
 <body data-step="1">
   <!-- Íconos -->
@@ -155,9 +155,21 @@
           <div class="field-block side">
             <h3 class="field-title"><span class="field-num">2</span> Tipo de espacio</h3>
             <div class="chips" id="spaceChips">
-              <button type="button" data-space="bano" class="on"><svg class="ic"><use href="#i-bath"/></svg> Baño</button>
+              <button type="button" data-space="bano"><svg class="ic"><use href="#i-bath"/></svg> Baño</button>
               <button type="button" data-space="otros"><svg class="ic"><use href="#i-home"/></svg> Otros espacios</button>
             </div>
+            <p class="room-detect small" id="roomDetect" hidden></p>
+            <label class="room-type" id="roomTypeWrap" hidden><span>¿Qué espacio es?</span>
+              <select id="roomType">
+                <option value="oficina">Oficina / sala de juntas</option>
+                <option value="sala">Sala / estancia</option>
+                <option value="comedor">Comedor</option>
+                <option value="recamara">Recámara</option>
+                <option value="cocina">Cocina</option>
+                <option value="exterior">Terraza / exterior</option>
+                <option value="otro">Otro espacio interior</option>
+              </select>
+            </label>
 
             <h3 class="field-title"><span class="field-num">3</span> Medidas aproximadas</h3>
             <div class="dims">
@@ -403,11 +415,11 @@
     </div>
   </footer>
 
-  <script src="config.js?v=20"></script>
-  <script src="ai.js?v=20"></script>
-  <script src="segment.js?v=20"></script>
-  <script src="app.js?v=20"></script>
-  <script src="combos.js?v=20"></script>
-  <script src="ui.js?v=20"></script>
+  <script src="config.js?v=21"></script>
+  <script src="ai.js?v=21"></script>
+  <script src="segment.js?v=21"></script>
+  <script src="app.js?v=21"></script>
+  <script src="combos.js?v=21"></script>
+  <script src="ui.js?v=21"></script>
 </body>
 </html>

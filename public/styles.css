@@ -572,3 +572,11 @@ body:not([data-step="1"]) .landing { display: none; }
   .combo-cta .cta-btn { width: 100%; }
   .ca-pal { padding-left: 0; }
 }
+
+/* Detección del tipo de espacio (paso 1) */
+.room-detect { margin: .6rem 0 0; padding: .55rem .75rem; border-radius: var(--radius); background: #f3f4f1; color: var(--ink-2); line-height: 1.45; }
+.room-detect.ok { background: var(--accent-soft); color: var(--accent-deep); }
+.room-detect.warn { background: #fbefe6; color: #8a4a1c; }
+.room-detect.busy { color: var(--muted); }
+.room-type { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin-top: .7rem; font-size: .88rem; color: var(--ink-2); }
+.room-type select { min-height: 42px; padding: .4rem .7rem; border: 1px solid var(--line-2); border-radius: var(--radius); background: #fff; font: 500 .88rem var(--sans); color: var(--ink); cursor: pointer; flex: 1; min-width: 12rem; }

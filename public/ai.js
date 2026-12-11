@@ -24,7 +24,8 @@
 
 
   const fmtTile = (t) => (Array.isArray(t) ? t.map((x) => String(+x)).join(' × ') : String(t));
-  const SPACE = { otros: 'un espacio interior', bano: 'un baño', cocina: 'una cocina', sala: 'una sala / comedor', recamara: 'una recámara', exterior: 'una terraza / exterior' };
+  const SPACE = { otros: 'un espacio interior', otro: 'un espacio interior', bano: 'un baño', cocina: 'una cocina', sala: 'una sala / estancia', comedor: 'un comedor',
+    recamara: 'una recámara', exterior: 'una terraza / exterior', oficina: 'una oficina / sala de juntas' };
 
   // Dónde y cómo va cada producto de baño (por categoría del catálogo).
   const OBJ_NAME = { lavabos: 'lavabo', sanitarios: 'sanitario', asientos: 'asiento de sanitario', 'muebles-bano': 'mueble de baño', botiquines: 'botiquín', espejos: 'espejo', 'griferia-lavabo': 'llave de lavabo', 'griferia-regadera': 'regadera', 'griferia-tina': 'grifería de tina', tinas: 'tina', 'accesorios-bano': 'accesorio de baño', complementos: 'complemento de grifería' };
@@ -51,6 +52,13 @@
       const n = i + 2;
       if (it.where === 'piso') {
         return `- Imagen ${n} = PISO: "${p.name}"${size(p)}. Cubre TODO el piso visible, de pared a pared y hasta debajo de muebles y sillas.`;
+      }
+      if (it.where === 'muro' && space === 'cocina') {
+        return `- Imagen ${n} = SALPICADERO DE COCINA: "${p.name}"${size(p)}. Ponlo solo en la pared entre la cubierta y las alacenas (o hasta 60 cm sobre la cubierta), como se instala en una cocina real. No toques muebles, aparatos, ventanas ni el resto de las paredes.`;
+      }
+      if (it.where === 'muro' && space !== 'bano') {
+        // En oficinas, salas, recámaras, etc. el recubrimiento va en una pared de acento, no en todo el cuarto.
+        return `- Imagen ${n} = PARED DE ACENTO: "${p.name}"${size(p)}. Recubre SOLO la pared principal (la más grande y visible de frente), de esquina a esquina y del piso al techo, como un muro decorativo. Las demás paredes se quedan como están. No toques techo, puertas, ventanas, pantallas, cuadros, apagadores ni muebles.`;
       }
       if (it.where === 'muro') {
         return `- Imagen ${n} = PAREDES: "${p.name}"${size(p)}. Recubre TODAS las paredes visibles, de esquina a esquina y del zoclo hasta el techo. No toques techo, puertas, ventanas, pantallas, apagadores ni muebles.`;

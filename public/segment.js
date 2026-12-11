@@ -202,5 +202,43 @@ const SEG = (() => {
     };
   }
 
-  return { analyze, warmup: () => session().then(() => true, () => false) };
+  /** Qué tipo de espacio es la foto, según los objetos que reconoce el modelo (clases de ADE20K).
+   * Devuelve { type, label, found: ['inodoro', …] }. */
+  const ROOM_CLASSES = {
+    toilet: 65, bathtub: 37, shower: 145, sink: 47, towel: 81, mirror: 27,
+    stove: 71, oven: 118, refrigerator: 50, island: 73, microwave: 124, dishwasher: 129, counter: 45, countertop: 70, cabinet: 10,
+    swivel: 75, desk: 33, monitor: 143, computer: 74, crt: 141, screen: 130, chair: 19, table: 15,
+    bed: 7, pillow: 57, wardrobe: 35, sofa: 23, armchair: 30, coffee: 64, cushion: 39, fireplace: 49, tv: 89,
+    sky: 2, tree: 4, grass: 9, plant: 17,
+  };
+  const ES = { toilet: 'inodoro', bathtub: 'tina', shower: 'regadera', sink: 'lavabo', stove: 'estufa', oven: 'horno', refrigerator: 'refrigerador',
+    island: 'isla de cocina', swivel: 'sillas de oficina', desk: 'escritorio', monitor: 'monitor', computer: 'computadora', screen: 'pantalla',
+    chair: 'sillas', table: 'mesa', bed: 'cama', wardrobe: 'clóset', sofa: 'sofá', armchair: 'sillón', coffee: 'mesa de centro', fireplace: 'chimenea',
+    tv: 'televisión', sky: 'cielo', tree: 'árboles', grass: 'pasto' };
+  const LABEL = { bano: 'Baño', cocina: 'Cocina', oficina: 'Oficina / sala de juntas', sala: 'Sala / estancia', comedor: 'Comedor',
+    recamara: 'Recámara', exterior: 'Terraza / exterior', otro: 'Otro espacio interior' };
+  async function roomType(src) {
+    const seg = await classify(src);
+    const N = seg.lab.length, cnt = new Uint32Array(160);
+    for (let i = 0; i < N; i++) cnt[seg.lab[i]]++;
+    const f = {};
+    for (const [k, c] of Object.entries(ROOM_CLASSES)) f[k] = cnt[c] / N;
+    const has = (k, t = 0.002) => f[k] > t;
+    const kitchenApp = f.stove + f.oven + f.refrigerator + f.island + f.microwave + f.dishwasher;
+    const score = {
+      bano: (has('toilet', 0.002) ? 1 : 0) + (has('bathtub', 0.008) ? 1 : 0) + (has('shower', 0.008) ? 1 : 0) + (kitchenApp < 0.01 && has('sink', 0.004) ? 0.6 : 0) + (has('towel') ? 0.2 : 0),
+      cocina: (kitchenApp > 0.01 ? 1 : 0) + (f.counter + f.countertop > 0.04 ? 0.6 : 0) + (f.cabinet > 0.08 ? 0.3 : 0) + (has('island', 0.01) ? 0.6 : 0),
+      oficina: (has('swivel', 0.004) ? 1 : 0) + (has('monitor') || has('computer') || has('crt') || has('screen', 0.004) ? 0.6 : 0) + (has('desk', 0.01) ? 0.5 : 0) + (f.chair + f.swivel > 0.06 && f.table > 0.04 ? 0.6 : 0),
+      recamara: (has('bed', 0.04) ? 1.3 : 0) + (has('pillow') ? 0.3 : 0) + (has('wardrobe', 0.02) ? 0.2 : 0),
+      sala: (has('sofa', 0.02) ? 1 : 0) + (has('armchair', 0.01) ? 0.4 : 0) + (has('coffee', 0.005) ? 0.4 : 0) + (has('fireplace', 0.01) ? 0.3 : 0) + (has('tv', 0.005) ? 0.2 : 0),
+      comedor: (f.table > 0.04 && f.chair > 0.02 ? 0.9 : 0),
+      exterior: (f.sky + f.tree + f.grass > 0.2 ? 1.1 : 0),
+    };
+    const best = Object.entries(score).sort((a, b) => b[1] - a[1])[0];
+    const type = best[1] >= 0.6 ? best[0] : 'otro';
+    const found = Object.keys(ES).filter((k) => f[k] > 0.004).sort((a, b) => f[b] - f[a]).slice(0, 4).map((k) => ES[k]);
+    return { type, label: LABEL[type], found, score };
+  }
+
+  return { analyze, roomType, LABEL, warmup: () => session().then(() => true, () => false) };
 })();
