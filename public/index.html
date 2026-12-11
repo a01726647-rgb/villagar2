@@ -2,153 +2,338 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Villagar · Remodela tu espacio</title>
-  <meta name="claude:search" content="App para remodelar interiores: tomas una foto de tu espacio, escribes sus medidas y eliges pisos, muros, lavabos, sanitarios, espejos y grifería del catálogo de Gilsa. Los productos se ven sobre tu foto en perspectiva y al final aparece la cotización total en pesos. Visualizador de remodelación tipo decorador virtual.">
-  <link rel="stylesheet" href="styles.css?v=15">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Villagar · Interiorismo y remodelación</title>
+  <meta name="description" content="Villagar visualiza la remodelación de tu espacio con inteligencia artificial: sube una foto, elige pisos y recubrimientos y recibe una cotización detallada al instante.">
+  <meta name="theme-color" content="#14261d">
+  <meta name="claude:search" content="Villagar, interiorismo y remodelación: visualizador con inteligencia artificial. Subes una foto de tu baño u otro espacio, escribes sus medidas y eliges pisos y recubrimientos del catálogo de Gilsa; la IA muestra cómo quedaría en perspectiva y al final aparece la cotización total con IVA.">
+  <link rel="preload" href="fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/cormorant-garamond-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='6' fill='%2314261d'/%3E%3Cpath d='M11 11l9 18 9-18' fill='none' stroke='%23fff' stroke-width='2.4'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css?v=17">
 </head>
-<body>
-  <header class="topbar">
-    <div class="brand">Villagar <span>· Remodela tu espacio</span></div>
-    <ol class="steps" id="steps">
-      <li data-step="1" class="active"><b>1</b> Tu espacio</li>
-      <li data-step="2"><b>2</b> Elige productos</li>
-      <li data-step="3"><b>3</b> Resumen</li>
-    </ol>
+<body data-step="1">
+  <!-- Íconos -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-logo" viewBox="0 0 40 40"><rect x="1.5" y="1.5" width="37" height="37" rx="3" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M11 11l9 18 9-18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M8 33.5h24" stroke="currentColor" stroke-width="1.2"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l1.6-2.4A1.5 1.5 0 0 1 9.9 5h4.2a1.5 1.5 0 0 1 1.3.6L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="13" r="3.4" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="9" cy="9.5" r="1.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m4 18 5.5-5.5 4 4 2.5-2.5L20 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 9V4h10v5M7 17H5a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-2M7 14h10v6H7z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+    <symbol id="i-bath" viewBox="0 0 24 24"><path d="M3 12h18v2a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5v-2Zm3 0V6a2 2 0 0 1 3.7-1M7 19l-1 2m11-2 1 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-home" viewBox="0 0 24 24"><path d="M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-4.5v-6h-5v6H5a1 1 0 0 1-1-1v-9.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M19 12H5m5-5-5 5 5 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Zm6.5 11 .8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></symbol>
+    <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Zm3 5h6m-6 4h6m-6 4h3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.5 3 8.2 7 10 4-1.8 7-5.5 7-10V6l-7-3Zm-3 9 2.2 2.2L15.5 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+    <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m4 7 8 6 8-6" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><path d="M6.5 3.5h3l1.5 4-2 1.2a11 11 0 0 0 6.3 6.3l1.2-2 4 1.5v3a1.5 1.5 0 0 1-1.6 1.5A16 16 0 0 1 5 5.1 1.5 1.5 0 0 1 6.5 3.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11Z" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="10" r="2.3" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+  </svg>
+
+  <a class="skip" href="#disenar">Ir al visualizador</a>
+
+  <header class="site-header" id="inicio">
+    <div class="container header-inner">
+      <a class="logo" href="#inicio" aria-label="Villagar, inicio">
+        <svg class="logo-mark"><use href="#i-logo"/></svg>
+        <span class="logo-text"><b>VILLAGAR</b><small>Interiorismo · Remodelación</small></span>
+      </a>
+      <nav class="main-nav" id="mainNav" aria-label="Navegación principal">
+        <a href="#proceso">Cómo funciona</a>
+        <a href="#disenar">Visualizador</a>
+        <a href="#proyectos">Proyectos</a>
+        <a href="#contacto">Contacto</a>
+        <a class="btn primary nav-cta" href="#disenar">Diseña tu espacio</a>
+      </nav>
+      <button class="nav-toggle" id="navToggle" type="button" aria-label="Abrir menú" aria-expanded="false" aria-controls="mainNav"><svg class="ic"><use href="#i-menu"/></svg></button>
+    </div>
   </header>
 
-  <!-- PASO 1 -->
-  <main id="step1" class="step">
-    <section class="card narrow">
-      <h1>Empecemos con tu espacio</h1>
-      <p class="muted">Toma una foto del lugar que quieres remodelar y dinos sus medidas. Con eso te mostramos cómo se vería con productos de Gilsa y cuánto costaría.</p>
-
-      <h2>1. Foto del espacio</h2>
-      <div class="photo-drop" id="photoDrop" role="button" tabindex="0" aria-label="Arrastra una foto aquí o haz clic para elegirla">
-        <img id="photoPreview" alt="" hidden>
-        <div id="photoEmpty" class="photo-empty">
-          <p class="drop-icon" aria-hidden="true">⬇️</p>
-          <p><strong>Arrastra y suelta tu foto aquí</strong></p>
-          <p class="small">o haz clic para elegirla · también puedes pegarla con Ctrl+V (⌘V)</p>
+  <!-- PORTADA -->
+  <section class="hero landing" aria-labelledby="heroTitle">
+    <div class="container hero-grid">
+      <div class="hero-copy">
+        <p class="eyebrow">Interiorismo asistido por inteligencia artificial</p>
+        <h1 id="heroTitle">Visualiza tu remodelación antes de invertir en ella.</h1>
+        <p class="lead">Sube una fotografía de tu espacio, elige pisos y recubrimientos de primera línea y observa el resultado en minutos, junto con una cotización detallada de materiales.</p>
+        <div class="hero-actions">
+          <a class="btn primary big" href="#disenar">Comenzar mi proyecto <svg class="ic"><use href="#i-arrow"/></svg></a>
+          <a class="btn link" href="#proceso">Conocer el proceso</a>
         </div>
-        <div class="drop-overlay" aria-hidden="true">Suelta la foto aquí</div>
+        <dl class="stats">
+          <div><dt>+200</dt><dd>pisos y recubrimientos</dd></div>
+          <div><dt>≈ 30 s</dt><dd>por visualización</dd></div>
+          <div><dt>IVA</dt><dd>incluido en cada cotización</dd></div>
+        </dl>
       </div>
-      <p class="seg-status" id="segStatus" hidden></p>
-      <div class="row wrap">
-        <label class="btn primary">
-          📷 Tomar foto
-          <input type="file" id="cameraInput" accept="image/*" capture="environment" hidden>
-        </label>
-        <label class="btn">
-          🖼️ Subir de la galería
-          <input type="file" id="fileInput" accept="image/*" hidden>
-        </label>
-        <button class="btn ghost" id="sampleBtn" type="button">Usar foto de ejemplo</button>
-      </div>
-
-      <h2>2. ¿Qué espacio es?</h2>
-      <div class="chips" id="spaceChips">
-        <button type="button" data-space="bano" class="on">🛁 Baño</button>
-        <button type="button" data-space="otros">🏠 Otros espacios</button>
-      </div>
-
-      <h2>3. Medidas aproximadas</h2>
-      <div class="dims">
-        <label>Largo <span><input type="number" id="dimL" min="0.5" step="0.1" value="3"> m</span></label>
-        <label>Ancho <span><input type="number" id="dimW" min="0.5" step="0.1" value="2.5"> m</span></label>
-        <label>Alto <span><input type="number" id="dimH" min="1.5" step="0.1" value="2.4"> m</span></label>
-      </div>
-      <p class="muted small" id="areaInfo"></p>
-
-      <p class="error" id="step1Error" hidden></p>
-      <div class="row end">
-        <button class="btn primary big" id="toStep2" type="button">Ver productos →</button>
-      </div>
-    </section>
-  </main>
-
-  <!-- PASO 2 -->
-  <main id="step2" class="step" hidden>
-    <div class="editor">
-      <section class="stage card">
-        <div class="stage-head">
-          <h2>Así se vería tu espacio</h2>
-          <label class="small muted shade" id="shadeLabel">Conservar luz y sombras
-            <input type="range" id="shadeRange" min="0" max="100" value="45">
-          </label>
-        </div>
-        <div class="markbar" id="markBar" hidden>
-          <p id="markText"></p>
-          <div class="row">
-            <button class="btn tiny" id="markUndo" type="button">↶ Deshacer punto</button>
-            <button class="btn tiny" id="markSkip" type="button">Usar área sugerida</button>
-            <button class="btn tiny" id="markCancel" type="button">Cancelar</button>
-          </div>
-        </div>
-        <div class="canvas-wrap"><canvas id="canvas"></canvas></div>
-        <p class="hint" id="hint">Elige Piso o Pared y toca un producto para verlo en tu foto.</p>
-        <div class="layers" id="layers"></div>
-      </section>
-
-      <aside class="catalog card">
-        <div class="catalog-head">
-          <h2>Catálogo Gilsa</h2>
-          <div class="modes" id="modeTabs" role="group" aria-label="¿Qué quieres cambiar?">
-            <button type="button" data-mode="piso" class="on" aria-pressed="true"><b>Piso</b><small>Porcelánico, cerámico, vinílico, laminado</small></button>
-            <button type="button" data-mode="muro" aria-pressed="false"><b>Pared</b><small>Azulejo, porcelánico, brick, piedra</small></button>
-          </div>
-          <input type="search" id="search" placeholder="Buscar (ej. mármol, negro, madera)…">
-          <label class="small muted"><input type="checkbox" id="allCats"> Mostrar todas las categorías</label>
-        </div>
-        <div class="tabs" id="catTabs"></div>
-        <div class="grid" id="productGrid"></div>
-        <p class="muted small source" id="catalogSource"></p>
-      </aside>
+      <figure class="hero-media">
+        <img src="media/hero.jpg" alt="Baño contemporáneo con porcelanato claro, tina exenta y muro verde oscuro" width="1536" height="1024" fetchpriority="high">
+        <figcaption><svg class="ic"><use href="#i-spark"/></svg> Baño residencial · Porcelanato gran formato</figcaption>
+      </figure>
     </div>
-    <footer class="bottombar">
-      <button class="btn" id="back1" type="button">← Cambiar foto o medidas</button>
-      <div class="running" id="runningTotal"></div>
-      <button class="btn primary big" id="toStep3" type="button">Ver resumen y precio →</button>
-    </footer>
-  </main>
+  </section>
 
-  <!-- PASO 3 -->
-  <main id="step3" class="step" hidden>
-    <section class="card summary">
-      <div class="summary-head">
-        <h1>Tu remodelación</h1>
-        <div class="row wrap no-print">
-          <button class="btn" id="downloadBtn" type="button">⬇️ Descargar imagen</button>
-          <button class="btn" id="printBtn" type="button">🖨️ Imprimir / PDF</button>
+  <!-- PROCESO -->
+  <section class="section landing" id="proceso" aria-labelledby="procesoTitle">
+    <div class="container">
+      <header class="section-head">
+        <p class="eyebrow">Cómo funciona</p>
+        <h2 id="procesoTitle">De la fotografía a la cotización, en tres pasos.</h2>
+      </header>
+      <ol class="process">
+        <li>
+          <span class="num">01</span>
+          <svg class="ic lg"><use href="#i-camera"/></svg>
+          <h3>Fotografía tu espacio</h3>
+          <p>Toma o sube una foto desde tu celular y registra las medidas aproximadas del área.</p>
+        </li>
+        <li>
+          <span class="num">02</span>
+          <svg class="ic lg"><use href="#i-spark"/></svg>
+          <h3>Elige tus acabados</h3>
+          <p>Selecciona pisos y recubrimientos; nuestra IA los integra en tu foto respetando perspectiva, luz y esquinas.</p>
+        </li>
+        <li>
+          <span class="num">03</span>
+          <svg class="ic lg"><use href="#i-receipt"/></svg>
+          <h3>Recibe tu cotización</h3>
+          <p>Obtén cantidades por caja, precios con IVA y una imagen lista para compartir o imprimir.</p>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- VISUALIZADOR -->
+  <section class="tool" id="disenar" aria-label="Visualizador de remodelación">
+    <div class="container tool-head">
+      <div>
+        <p class="eyebrow">Visualizador Villagar</p>
+        <h2 class="tool-title">Diseña tu espacio</h2>
+      </div>
+      <ol class="steps" id="steps" aria-label="Progreso">
+        <li data-step="1" class="active"><b>1</b><span>Tu espacio</span></li>
+        <li data-step="2"><b>2</b><span>Acabados</span></li>
+        <li data-step="3"><b>3</b><span>Cotización</span></li>
+      </ol>
+    </div>
+
+    <!-- PASO 1 -->
+    <main id="step1" class="step container">
+      <section class="card intake">
+        <div class="intake-grid">
+          <div class="field-block">
+            <h3 class="field-title"><span class="field-num">1</span> Fotografía del espacio</h3>
+            <div class="photo-drop" id="photoDrop" role="button" tabindex="0" aria-label="Arrastra una foto aquí o haz clic para elegirla">
+              <img id="photoPreview" alt="" hidden>
+              <div id="photoEmpty" class="photo-empty">
+                <svg class="ic xl"><use href="#i-upload"/></svg>
+                <p><strong>Arrastra tu fotografía aquí</strong></p>
+                <p class="small">o haz clic para seleccionarla · también puedes pegarla con Ctrl+V (⌘V)</p>
+              </div>
+              <div class="drop-overlay" aria-hidden="true">Suelta la fotografía aquí</div>
+            </div>
+            <p class="seg-status" id="segStatus" hidden></p>
+            <div class="row wrap">
+              <label class="btn primary">
+                <svg class="ic"><use href="#i-camera"/></svg> Tomar fotografía
+                <input type="file" id="cameraInput" accept="image/*" capture="environment" hidden>
+              </label>
+              <label class="btn">
+                <svg class="ic"><use href="#i-image"/></svg> Subir desde galería
+                <input type="file" id="fileInput" accept="image/*" hidden>
+              </label>
+              <button class="btn ghost" id="sampleBtn" type="button">Usar fotografía de ejemplo</button>
+            </div>
+          </div>
+
+          <div class="field-block side">
+            <h3 class="field-title"><span class="field-num">2</span> Tipo de espacio</h3>
+            <div class="chips" id="spaceChips">
+              <button type="button" data-space="bano" class="on"><svg class="ic"><use href="#i-bath"/></svg> Baño</button>
+              <button type="button" data-space="otros"><svg class="ic"><use href="#i-home"/></svg> Otros espacios</button>
+            </div>
+
+            <h3 class="field-title"><span class="field-num">3</span> Medidas aproximadas</h3>
+            <div class="dims">
+              <label>Largo <span><input type="number" id="dimL" min="0.5" step="0.1" value="3" inputmode="decimal"> <em>m</em></span></label>
+              <label>Ancho <span><input type="number" id="dimW" min="0.5" step="0.1" value="2.5" inputmode="decimal"> <em>m</em></span></label>
+              <label>Alto <span><input type="number" id="dimH" min="1.5" step="0.1" value="2.4" inputmode="decimal"> <em>m</em></span></label>
+            </div>
+            <p class="muted small area-info" id="areaInfo"></p>
+
+            <p class="error" id="step1Error" hidden></p>
+            <button class="btn primary big block" id="toStep2" type="button">Continuar a acabados <svg class="ic"><use href="#i-arrow"/></svg></button>
+            <p class="fineprint"><svg class="ic"><use href="#i-shield"/></svg> Tu fotografía solo se utiliza para generar la visualización y no se almacena.</p>
+          </div>
         </div>
-      </div>
-      <div id="finalWrap" class="final-wrap">
-        <img id="finalImage" alt="Vista de tu espacio con los productos elegidos">
-      </div>
-      <div class="row wrap ai-row no-print">
-        <p class="seg-status" id="aiStatus" role="status" aria-live="polite" hidden></p>
-        <button class="btn" id="aiToggle" type="button" hidden>Ver montaje rápido</button>
-      </div>
-      <p class="muted small" id="aiNote" hidden>La foto con IA es ilustrativa: el acabado real puede variar. Para crearla, tu foto se envía a OpenAI; Villagar no la guarda.</p>
-      <p class="muted small" id="summaryMeta"></p>
-      <label class="small no-print"><input type="checkbox" id="wasteChk" checked> Incluir 10% extra de material por cortes y desperdicio (pisos y muros)</label>
-      <div class="table-wrap">
-        <table id="summaryTable">
-          <thead><tr><th>Producto</th><th>Cantidad</th><th>Precio</th><th>Subtotal</th></tr></thead>
-          <tbody></tbody>
-          <tfoot><tr><td colspan="3">Total estimado</td><td id="grandTotal"></td></tr></tfoot>
-        </table>
-      </div>
-      <p class="muted small" id="priceNote"></p>
-      <div class="row no-print">
-        <button class="btn" id="back2" type="button">← Seguir eligiendo</button>
-      </div>
-    </section>
-  </main>
+      </section>
+    </main>
 
-  <script src="config.js?v=15"></script>
-  <script src="ai.js?v=15"></script>
-  <script src="segment.js?v=15"></script>
-  <script src="app.js?v=15"></script>
+    <!-- PASO 2 -->
+    <main id="step2" class="step container" hidden>
+      <div class="editor">
+        <section class="stage card">
+          <div class="stage-head">
+            <h3>Vista previa de tu espacio</h3>
+            <label class="small muted shade" id="shadeLabel">Conservar luz y sombras
+              <input type="range" id="shadeRange" min="0" max="100" value="45">
+            </label>
+          </div>
+          <div class="markbar" id="markBar" hidden>
+            <p id="markText"></p>
+            <div class="row">
+              <button class="btn tiny" id="markUndo" type="button">↶ Deshacer punto</button>
+              <button class="btn tiny" id="markSkip" type="button">Usar área sugerida</button>
+              <button class="btn tiny" id="markCancel" type="button">Cancelar</button>
+            </div>
+          </div>
+          <div class="canvas-wrap"><canvas id="canvas"></canvas></div>
+          <p class="hint" id="hint">Elige Piso o Pared y selecciona un producto para verlo en tu foto.</p>
+          <div class="layers" id="layers"></div>
+        </section>
+
+        <aside class="catalog card">
+          <div class="catalog-head">
+            <div class="catalog-title">
+              <h3>Catálogo de acabados</h3>
+              <span class="badge">Gilsa</span>
+            </div>
+            <div class="modes" id="modeTabs" role="group" aria-label="¿Qué quieres cambiar?">
+              <button type="button" data-mode="piso" class="on" aria-pressed="true"><b>Piso</b><small>Porcelánico, cerámico, vinílico, laminado</small></button>
+              <button type="button" data-mode="muro" aria-pressed="false"><b>Pared</b><small>Azulejo, porcelánico, brick, piedra</small></button>
+            </div>
+            <input type="search" id="search" placeholder="Buscar por acabado o color (mármol, madera, gris…)">
+            <label class="small muted check"><input type="checkbox" id="allCats"> Mostrar todas las categorías</label>
+          </div>
+          <div class="tabs" id="catTabs"></div>
+          <div class="grid" id="productGrid"></div>
+          <p class="muted small source" id="catalogSource"></p>
+        </aside>
+      </div>
+      <footer class="bottombar">
+        <button class="btn" id="back1" type="button"><svg class="ic"><use href="#i-back"/></svg> <span>Cambiar foto o medidas</span></button>
+        <div class="running" id="runningTotal"></div>
+        <button class="btn primary big" id="toStep3" type="button">Ver cotización <svg class="ic"><use href="#i-arrow"/></svg></button>
+      </footer>
+    </main>
+
+    <!-- PASO 3 -->
+    <main id="step3" class="step container" hidden>
+      <section class="card summary">
+        <div class="summary-head">
+          <div>
+            <p class="eyebrow">Propuesta de remodelación</p>
+            <h3 class="summary-title">Tu espacio, renovado</h3>
+          </div>
+          <div class="row wrap no-print">
+            <button class="btn" id="downloadBtn" type="button"><svg class="ic"><use href="#i-download"/></svg> Descargar imagen</button>
+            <button class="btn" id="printBtn" type="button"><svg class="ic"><use href="#i-print"/></svg> Imprimir / PDF</button>
+          </div>
+        </div>
+        <div id="finalWrap" class="final-wrap">
+          <img id="finalImage" alt="Vista de tu espacio con los productos elegidos">
+        </div>
+        <div class="row wrap ai-row no-print">
+          <p class="seg-status" id="aiStatus" role="status" aria-live="polite" hidden></p>
+          <button class="btn" id="aiToggle" type="button" hidden>Ver foto original</button>
+        </div>
+        <p class="muted small" id="aiNote" hidden>La visualización con IA es ilustrativa; el acabado final puede variar. Para generarla, tu fotografía se procesa con OpenAI y Villagar no la almacena.</p>
+        <p class="muted small" id="summaryMeta"></p>
+
+        <div class="quote-head">
+          <h4>Cotización de materiales</h4>
+          <label class="small no-print check"><input type="checkbox" id="wasteChk" checked> Incluir 10% adicional por cortes y desperdicio</label>
+        </div>
+        <div class="table-wrap">
+          <table id="summaryTable">
+            <thead><tr><th>Producto</th><th>Cantidad</th><th>Precio</th><th>Subtotal</th></tr></thead>
+            <tbody></tbody>
+            <tfoot><tr><td colspan="3">Total estimado</td><td id="grandTotal"></td></tr></tfoot>
+          </table>
+        </div>
+        <p class="muted small" id="priceNote"></p>
+        <div class="row no-print">
+          <button class="btn" id="back2" type="button"><svg class="ic"><use href="#i-back"/></svg> Seguir eligiendo</button>
+        </div>
+      </section>
+    </main>
+  </section>
+
+  <!-- PROYECTOS -->
+  <section class="section landing alt" id="proyectos" aria-labelledby="proyectosTitle">
+    <div class="container">
+      <header class="section-head">
+        <p class="eyebrow">Proyectos</p>
+        <h2 id="proyectosTitle">El antes y el después, con precisión.</h2>
+        <p class="section-lead">Cada visualización conserva la arquitectura, la iluminación y el mobiliario de tu espacio. Solo cambia lo que tú eliges.</p>
+      </header>
+      <div class="compare" id="compare" style="--pos:50%">
+        <img src="media/after.jpg" alt="Baño después: piso tipo madera Legno walnut y azulejo blanco brillante" loading="lazy" width="1536" height="1024">
+        <div class="compare-before"><img src="media/before.jpg" alt="Baño antes de la remodelación" loading="lazy" width="1536" height="1024"></div>
+        <span class="tag tag-l">Antes</span><span class="tag tag-r">Después</span>
+        <input type="range" min="0" max="100" value="50" aria-label="Deslizar para comparar antes y después" id="compareRange">
+        <span class="compare-handle" aria-hidden="true"></span>
+      </div>
+      <p class="compare-caption">Piso porcelánico Legno walnut 26 × 160 cm · Muro Polaris blanco brillante 30 × 60 cm</p>
+      <div class="gallery">
+        <figure><img src="media/living.jpg" alt="Estancia contemporánea con porcelanato gris claro y muro verde acanalado" loading="lazy" width="1536" height="1024"><figcaption><b>Estancia contemporánea</b><span>Porcelanato pulido · Muro acanalado</span></figcaption></figure>
+        <figure><img src="media/materials.jpg" alt="Muestras de porcelanato, madera y metal sobre mesa de diseño" loading="lazy" width="1536" height="1024"><figcaption><b>Selección de materiales</b><span>Asesoría en acabados y texturas</span></figcaption></figure>
+      </div>
+    </div>
+  </section>
+
+  <!-- LLAMADO -->
+  <section class="cta-band landing">
+    <div class="container cta-inner">
+      <h2>Tu próximo espacio empieza con una fotografía.</h2>
+      <a class="btn light big" href="#disenar">Diseñar ahora <svg class="ic"><use href="#i-arrow"/></svg></a>
+    </div>
+  </section>
+
+  <footer class="site-footer" id="contacto">
+    <div class="container footer-grid">
+      <div class="footer-brand">
+        <a class="logo light" href="#inicio">
+          <svg class="logo-mark"><use href="#i-logo"/></svg>
+          <span class="logo-text"><b>VILLAGAR</b><small>Interiorismo · Remodelación</small></span>
+        </a>
+        <p>Diseño de interiores y remodelación asistidos por inteligencia artificial. Te ayudamos a decidir con certeza antes de invertir.</p>
+      </div>
+      <div>
+        <h4>Servicios</h4>
+        <ul>
+          <li><a href="#disenar">Visualización con IA</a></li>
+          <li><a href="#disenar">Cotización de materiales</a></li>
+          <li><a href="#proyectos">Asesoría en acabados</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Villagar</h4>
+        <ul>
+          <li><a href="#proceso">Cómo funciona</a></li>
+          <li><a href="#proyectos">Proyectos</a></li>
+          <li><a href="https://www.gilsa.com/" target="_blank" rel="noopener">Catálogo Gilsa ↗</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Contacto</h4>
+        <ul class="contact" id="contactList"></ul>
+      </div>
+    </div>
+    <div class="container footer-legal">
+      <p>© <span id="year">2026</span> Villagar. Todos los derechos reservados.</p>
+      <p>Productos y precios de referencia publicados en gilsa.com. Las visualizaciones son ilustrativas.</p>
+    </div>
+  </footer>
+
+  <script src="config.js?v=17"></script>
+  <script src="ai.js?v=17"></script>
+  <script src="segment.js?v=17"></script>
+  <script src="app.js?v=17"></script>
+  <script src="ui.js?v=17"></script>
 </body>
 </html>

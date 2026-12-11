@@ -203,7 +203,7 @@ function renderGrid() {
     b.type = 'button';
     b.className = 'prod' + (picked.has(p.id) ? ' picked' : '');
     b.title = p.name;
-    b.innerHTML = `<img loading="lazy" alt="" src="${p.img}"><div class="info"><div class="pname"></div>${sizeText(p) ? `<div class="psize">📐 ${sizeText(p)}</div>` : ''}${priceHTML(p)}</div>`;
+    b.innerHTML = `<img loading="lazy" alt="" src="${p.img}"><div class="info"><div class="pname"></div>${sizeText(p) ? `<div class="psize">${sizeText(p)}</div>` : ''}${priceHTML(p)}</div>`;
     b.querySelector('.pname').textContent = p.name;
     b.onclick = () => applyProduct(p);
     frag.appendChild(b);
@@ -934,7 +934,7 @@ function updateAIStage() {
   hint.classList.toggle('busy', busy);
   if (!aiItems().length) setHint('Elige un piso o una pared y la IA lo pondrá en tu foto, con la perspectiva correcta.');
   else if (busy) setHint('Creando tu foto con IA… suele tardar entre 20 y 45 segundos.');
-  else if (cur && ai.status === 'ok') setHint('✨ Listo. Toca otro producto para comparar o pasa a "Ver resumen y precio".');
+  else if (cur && ai.status === 'ok') setHint('✨ Listo. Toca otro producto para comparar o toca "Ver cotización".');
   else if (cur && ai.status === 'error') setHint('No se pudo crear la foto con IA (' + ai.error + '). Toca el producto otra vez para reintentar.');
   render();
 }
@@ -963,7 +963,10 @@ function showFinal() {
 function go(step) {
   [1, 2, 3].forEach((n) => ($('#step' + n).hidden = n !== step));
   document.querySelectorAll('#steps li').forEach((li) => li.classList.toggle('active', +li.dataset.step === step));
-  window.scrollTo(0, 0);
+  document.body.dataset.step = step; // la presentación oculta las secciones informativas fuera del paso 1
+  const tool = document.getElementById('disenar');
+  if (tool) window.scrollTo(0, tool.getBoundingClientRect().top + window.scrollY - (document.querySelector('.site-header')?.offsetHeight || 0));
+  else window.scrollTo(0, 0);
   if (step === 2) {
     $('#shadeLabel').hidden = aiMode();
     renderModes(); renderTabs(); renderGrid(); render(); renderLayers(); updateRunning();
