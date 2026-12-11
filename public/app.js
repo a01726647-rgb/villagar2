@@ -113,7 +113,8 @@ const catOf = (p) => state.catalog.byKey[p.cat];
 
 function spaceCategories() {
   const all = $('#allCats').checked || !state.space;
-  return state.catalog.categories.filter((c) => c.kind !== 'objeto' && (all || c.spaces.includes(state.space)));
+  // Productos de baño (lavabos, sanitarios, grifería…) solo en "Baño"; pisos y paredes en todos los espacios.
+  return state.catalog.categories.filter((c) => (c.kind !== 'objeto' || state.space === 'bano') && (all || c.spaces.includes(state.space)));
 }
 function visibleCategories() {
   const ofMode = (cats) => cats.filter((c) => c.kind === state.mode);
@@ -127,7 +128,11 @@ const aiMode = () => !!(window.AI && AI.enabled());
 const USE_AUTO_SEG = false;
 
 function renderModes() {
+  const bath = state.space === 'bano';
+  if (!bath && state.mode === 'objeto') state.mode = 'piso';
+  $('#modeTabs').classList.toggle('three', bath);
   document.querySelectorAll('#modeTabs button').forEach((b) => {
+    if (b.dataset.mode === 'objeto') b.hidden = !bath;
     const on = b.dataset.mode === state.mode;
     b.classList.toggle('on', on);
     b.setAttribute('aria-pressed', on);
@@ -142,7 +147,7 @@ function setMode(mode) {
   if (aiMode()) updateAIStage();
   else if (!state.marking) {
     setHint(mode === 'objeto'
-      ? 'Toca un producto para ponerlo en tu foto. Después lo puedes mover y cambiar de tamaño.'
+      ? 'Toca un producto de baño para ponerlo en tu foto. Después lo puedes mover y cambiar de tamaño.'
       : `Toca un ${mode === 'piso' ? 'piso' : 'recubrimiento'} para verlo en tu ${mode === 'piso' ? 'piso' : 'pared'}.`);
   }
 }
@@ -237,7 +242,18 @@ async function applyProduct(p) {
   let img;
   try { img = await loadImage(p.img); } catch (e) { setHint('No se pudo cargar la imagen del producto.'); return; }
 
-  if (kind === 'objeto') {
+  if (kind === 'objeto' && aiMode()) {
+    // La IA coloca el producto: uno por categoría (otro lavabo sustituye al anterior para comparar).
+    let layer = state.layers.find((l) => l.type === 'objeto' && l.product.cat === p.cat);
+    if (layer) layer.product = p;
+    else {
+      layer = { id: layerSeq++, type: 'objeto', product: p, src: img, img, x: 0.5, y: 0.62, w: defaultObjectWidth(p) };
+      state.layers.push(layer);
+    }
+    state.selected = layer;
+    sortLayers(); renderLayers(); renderGrid(); updateRunning();
+    scheduleAI();
+  } else if (kind === 'objeto') {
     const cut = trimWhite(img, true);
     const sel = state.selected;
     // Si hay un objeto seleccionado de la misma categoría, lo reemplazamos (para comparar opciones).
@@ -932,7 +948,9 @@ function updateAIStage() {
   $('.canvas-wrap').classList.toggle('busy', busy);
   const hint = $('#hint');
   hint.classList.toggle('busy', busy);
-  if (!aiItems().length) setHint('Elige un piso o una pared y la IA lo pondrá en tu foto, con la perspectiva correcta.');
+  if (!aiItems().length) setHint(state.space === 'bano'
+    ? 'Elige un piso, una pared o un producto de baño y la IA lo pondrá en tu foto, con la perspectiva correcta.'
+    : 'Elige un piso o una pared y la IA lo pondrá en tu foto, con la perspectiva correcta.');
   else if (busy) setHint('Creando tu foto con IA… suele tardar entre 20 y 45 segundos.');
   else if (cur && ai.status === 'ok') setHint('✨ Listo. Toca otro producto para comparar o toca "Ver cotización".');
   else if (cur && ai.status === 'error') setHint('No se pudo crear la foto con IA (' + ai.error + '). Toca el producto otra vez para reintentar.');
@@ -1145,6 +1163,15 @@ function init() {
       state.space = b.dataset.space;
       document.querySelectorAll('#spaceChips button').forEach((x) => x.classList.toggle('on', x === b));
       state.cat = null;
+      if (state.space !== 'bano') {
+        // "Otros espacios" solo lleva pisos y paredes: quitamos los productos de baño que hubiera.
+        const had = state.layers.some((l) => l.type === 'objeto');
+        state.layers = state.layers.filter((l) => l.type !== 'objeto');
+        if (state.selected && state.selected.type === 'objeto') state.selected = null;
+        if (had) { renderLayers(); updateRunning(); render(); }
+      }
+      renderModes();
+      if (state.catalog) { renderTabs(); renderGrid(); }
     };
   });
   ['#dimL', '#dimW', '#dimH'].forEach((s) => ($(s).oninput = readDims));

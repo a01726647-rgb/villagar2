@@ -26,6 +26,23 @@
   const fmtTile = (t) => (Array.isArray(t) ? t.map((x) => String(+x)).join(' × ') : String(t));
   const SPACE = { otros: 'un espacio interior', bano: 'un baño', cocina: 'una cocina', sala: 'una sala / comedor', recamara: 'una recámara', exterior: 'una terraza / exterior' };
 
+  // Dónde y cómo va cada producto de baño (por categoría del catálogo).
+  const OBJ_NAME = { lavabos: 'lavabo', sanitarios: 'sanitario', asientos: 'asiento de sanitario', 'muebles-bano': 'mueble de baño', botiquines: 'botiquín', espejos: 'espejo', 'griferia-lavabo': 'llave de lavabo', 'griferia-regadera': 'regadera', 'griferia-tina': 'grifería de tina', tinas: 'tina', 'accesorios-bano': 'accesorio de baño', complementos: 'complemento de grifería' };
+  const OBJ = {
+    lavabos: 'Si ya hay un lavabo, sustitúyelo por este en el mismo lugar; si no, ponlo contra una pared, a 80–85 cm del piso.',
+    sanitarios: 'Si ya hay un sanitario (WC), sustitúyelo por este en el mismo lugar; si no, ponlo en el piso, pegado a una pared.',
+    asientos: 'Cambia el asiento y la tapa del sanitario existente por este.',
+    'muebles-bano': 'Si ya hay un mueble o lavabo, sustitúyelo por este en el mismo lugar; si no, ponlo contra una pared, apoyado o flotado según su diseño.',
+    botiquines: 'Cuélgalo en la pared sobre el lavabo (sustituye el espejo o botiquín existente si lo hay).',
+    espejos: 'Cuélgalo en la pared, centrado sobre el lavabo (sustituye el espejo existente si lo hay).',
+    'griferia-lavabo': 'Sustituye la llave del lavabo por esta; si no se ve un lavabo, colócala donde iría.',
+    'griferia-regadera': 'Sustituye la regadera / llaves de la ducha por esta; si no se ve la ducha, ponla en la pared de la zona de ducha.',
+    'griferia-tina': 'Sustituye la llave de la tina por esta.',
+    tinas: 'Si hay tina, sustitúyela por esta; si no, ponla contra la pared más larga libre.',
+    'accesorios-bano': 'Instálalo en la pared donde se usa normalmente (toallero junto a la ducha o lavabo, portarrollo junto al sanitario, etc.).',
+    complementos: 'Instálalo donde corresponde (brazo de regadera, contra del lavabo, etc.). Si es una pieza oculta, no cambies nada más.',
+  };
+
   /** items: [{ product, where: 'piso'|'muro'|'objeto', img }] */
   function buildPrompt(items, space, dims) {
     const size = (p) => (p.formato ? ` (formato ${p.formato.replace(/x/i, ' × ')} cm)` : p.tile ? ` (formato ${fmtTile(p.tile)} cm)` : '');
@@ -38,7 +55,8 @@
       if (it.where === 'muro') {
         return `- Imagen ${n} = PAREDES: "${p.name}"${size(p)}. Recubre TODAS las paredes visibles, de esquina a esquina y del zoclo hasta el techo. No toques techo, puertas, ventanas, pantallas, apagadores ni muebles.`;
       }
-      return `- Imagen ${n}: "${p.name}". Colócalo una sola vez, en el lugar más lógico del espacio, a escala real.`;
+      const how = OBJ[p.cat] || 'Colócalo una sola vez, en el lugar más lógico del baño.';
+      return `- Imagen ${n} = ${(OBJ_NAME[p.cat] || 'PRODUCTO').toUpperCase()}: "${p.name}"${p.formato ? ` (medidas ${p.formato})` : ''}. ${how}`;
     });
     const medidas = dims && dims.l && dims.w ? `\n- El cuarto mide aprox. ${dims.l} × ${dims.w} m${dims.h ? ` y ${dims.h} m de alto` : ''}: calcula cuántas piezas caben y dibújalas a ese tamaño real, con juntas finas y rectas.` : '';
     return `Eres un fotógrafo y visualizador profesional de remodelación de interiores.
@@ -46,7 +64,8 @@ La imagen 1 es la foto real de ${SPACE[space] || 'un espacio interior'} de un cl
 ${lines.join('\n')}
 
 Cómo hacerlo (muy importante):
-- Es una EDICIÓN de la imagen 1, no una foto nueva: mismo encuadre, mismo lente y misma posición de cámara, sin zoom ni recorte. Cada mueble, silla, persona, lámpara, pantalla y objeto queda exactamente en su lugar, tamaño y forma.
+- Es una EDICIÓN de la imagen 1, no una foto nueva: mismo encuadre, mismo lente y misma posición de cámara, sin zoom ni recorte. Cada mueble, silla, persona, lámpara, pantalla y objeto queda exactamente en su lugar, tamaño y forma (salvo los que se sustituyen por productos de la lista).
+- Los productos de baño de la lista van integrados de forma realista: con la misma forma, color y acabado de su foto, bien apoyados o empotrados, con sombra de contacto, sin flotar y a su tamaño real.
 - Perspectiva: primero identifica las esquinas del cuarto (donde se juntan dos paredes, y donde la pared se junta con el piso y con el techo). Las juntas de las losetas deben seguir esa geometría: en el piso convergen hacia el mismo punto de fuga que las líneas del cuarto; en cada pared siguen el plano de esa pared y cambian de dirección exactamente en la esquina.
 - Esquinas limpias: el recubrimiento llega justo a cada esquina y a cada borde, sin huecos, manchas, bordes difusos ni material encimado sobre otra superficie. Conserva o agrega un zoclo recto entre pared y piso.
 - Copia fielmente el color, el veteado, el relieve y el acabado de cada producto de su foto de referencia.${medidas}

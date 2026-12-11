@@ -9,25 +9,39 @@ import concurrent.futures, datetime, html, json, os, re, urllib.request
 
 BASE = "https://www.gilsa.com/"
 # clave, etiqueta, tipo (piso | muro | objeto), ruta en gilsa.com, espacios donde aplica
+B, O = ["bano", "otros"], ["otros"]
 CATEGORIES = [
-    ("piso-porcelanico", "Piso porcelánico", "piso", "recubrimientos/piso/porcelanico", ["bano", "cocina", "sala", "recamara", "exterior"]),
-    ("piso-ceramico", "Piso cerámico", "piso", "recubrimientos/piso/ceramico", ["bano", "cocina", "sala", "recamara"]),
-    ("vinilico-spc", "Piso vinílico SPC", "piso", "innovacion/vinilicos/spc", ["sala", "recamara", "cocina"]),
-    ("laminados", "Piso laminado (madera)", "piso", "innovacion/madera/laminados", ["sala", "recamara"]),
-    ("muro-ceramico", "Muro cerámico", "muro", "recubrimientos/muro/ceramico", ["bano", "cocina", "sala"]),
-    ("muro-porcelanico", "Muro porcelánico", "muro", "recubrimientos/muro/porcelanico", ["bano", "cocina", "sala", "recamara"]),
-    ("brick", "Decorado tipo brick", "muro", "recubrimientos/decorado/brick", ["bano", "cocina", "sala", "exterior"]),
-    ("piedra-natural", "Piedra natural", "muro", "recubrimientos/decorado/piedra-natural", ["sala", "exterior", "bano"]),
-    ("paneles-acusticos", "Paneles acústicos", "objeto", "innovacion/paneles-acusticos/panel-acustico", ["sala", "recamara"]),
+    # Pisos ("Baño" y "Otros espacios")
+    ("piso-porcelanico", "Piso porcelánico", "piso", "recubrimientos/piso/porcelanico", B),
+    ("piso-ceramico", "Piso cerámico", "piso", "recubrimientos/piso/ceramico", B),
+    ("piso-gres", "Piso de gres", "piso", "recubrimientos/piso/gres", B),
+    ("vinilico-spc", "Piso vinílico SPC", "piso", "innovacion/vinilicos/spc", B),
+    ("vinilico-pvc", "Piso vinílico PVC", "piso", "innovacion/vinilicos/pvc", B),
+    ("laminados", "Piso laminado (madera)", "piso", "innovacion/madera/laminados", O),
+    ("madera-ingenieria", "Madera de ingeniería", "piso", "innovacion/madera/madera-ingenieria", O),
+    ("pavers", "Pavers (exterior)", "piso", "recubrimientos/piso/pavers", O),
+    ("deck", "Deck modular (exterior)", "piso", "innovacion/vinilicos/deck", O),
+    # Paredes ("Baño" y "Otros espacios")
+    ("muro-ceramico", "Muro cerámico", "muro", "recubrimientos/muro/ceramico", B),
+    ("muro-porcelanico", "Muro porcelánico", "muro", "recubrimientos/muro/porcelanico", B),
+    ("muro-gres", "Muro de gres", "muro", "recubrimientos/muro/gres", B),
+    ("malla", "Mosaico en malla", "muro", "recubrimientos/decorado/malla", B),
+    ("brick", "Decorado tipo brick", "muro", "recubrimientos/decorado/brick", B),
+    ("piedra-natural", "Piedra natural", "muro", "recubrimientos/decorado/piedra-natural", B),
+    ("panel-wpc", "Panel de muro WPC", "muro", "innovacion/vinilicos/wpc", B),
+    # Productos de baño (solo "Baño")
     ("lavabos", "Lavabos", "objeto", "productos-de-agua/lavabos/lavabo", ["bano"]),
     ("sanitarios", "Sanitarios", "objeto", "productos-de-agua/sanitarios/sanitarios", ["bano"]),
+    ("asientos", "Asientos para sanitario", "objeto", "productos-de-agua/sanitarios/asientos", ["bano"]),
     ("muebles-bano", "Muebles para baño", "objeto", "productos-de-agua/muebles-para-bano/mueble", ["bano"]),
-    ("espejos", "Espejos", "objeto", "productos-de-agua/accesorios/espejo", ["bano", "recamara", "sala"]),
+    ("botiquines", "Botiquines", "objeto", "productos-de-agua/muebles-para-bano/botiquines", ["bano"]),
+    ("espejos", "Espejos", "objeto", "productos-de-agua/accesorios/espejo", ["bano"]),
     ("griferia-lavabo", "Grifería para lavabo", "objeto", "productos-de-agua/griferia/lavabo", ["bano"]),
     ("griferia-regadera", "Regaderas", "objeto", "productos-de-agua/griferia/regadera", ["bano"]),
+    ("griferia-tina", "Grifería para tina", "objeto", "productos-de-agua/griferia/tina", ["bano"]),
+    ("tinas", "Tinas", "objeto", "productos-de-agua/spa/tinas", ["bano"]),
     ("accesorios-bano", "Accesorios de baño", "objeto", "productos-de-agua/accesorios/accesorios", ["bano"]),
-    ("tarjas", "Tarjas", "objeto", "productos-de-agua/cocina/tarja", ["cocina"]),
-    ("griferia-cocina", "Grifería para cocina", "objeto", "productos-de-agua/griferia/cocina", ["cocina"]),
+    ("complementos", "Complementos de grifería", "objeto", "productos-de-agua/griferia/complementos", ["bano"]),
 ]
 
 ITEM_RE = re.compile(r"<input type='hidden' id='hidden-(\d+)' value='(.*?)' class='enhance-data")
@@ -49,7 +63,7 @@ def fetch(url):
 def save_image(p):
     """Guarda la foto del producto en public/img para que la app funcione como sitio estático
     (gilsa.com no permite CORS, y el navegador necesita leer los píxeles para recortar y exportar)."""
-    rel = "img/%s.jpg" % p["id"]
+    rel = "img/%s.jpg" % p["pid"]
     dest = os.path.join(ROOT, rel)
     if not os.path.exists(dest):
         data = fetch_bytes(p["imgSrc"])
@@ -85,7 +99,7 @@ def enrich(p):
     except Exception as e:  # sin conexión o página caída: se queda con lo del listado
         print("  sin detalle:", p["url"], e)
         return
-    m = re.search(r'id="product-price-%s"[^>]*data-price-amount="([\d.]+)"' % p["id"], page) or \
+    m = re.search(r'id="product-price-%s"[^>]*data-price-amount="([\d.]+)"' % p["pid"], page) or \
         re.search(r'data-price-amount="([\d.]+)"[^>]*data-price-type="finalPrice"', page)
     if m:
         p["price"] = round(float(m.group(1)), 2)  # precio de venta con IVA (por caja o por pieza)
@@ -111,22 +125,42 @@ def enrich(p):
                 p["tile"] = t
 
 
-def main():
-    products, cats = [], []
-    for key, label, kind, path, spaces in CATEGORIES:
-        page = fetch(BASE + path + ".html")
-        count = 0
+def list_items(path):
+    """Recorre todas las páginas (?p=N) de una categoría y regresa (id, datos, imagen) de cada producto."""
+    out, ids, n = [], set(), 1
+    while True:
+        page = fetch(BASE + path + ".html?p=%d" % n)
+        tot = re.search(r'toolbar-number">(\d+)', page)
+        total = int(tot.group(1)) if tot else 0
+        new = 0
         for m in ITEM_RE.finditer(page):
             pid = m.group(1)
+            if pid in ids:
+                continue
+            ids.add(pid)
+            new += 1
             d = json.loads(html.unescape(m.group(2)))
             im = re.search(r'product-image-container-%s.*?<img class="product-image-photo".*?src="([^"]+)"' % pid, page, re.S)
-            img = html.unescape(im.group(1)) if im else ""
+            out.append((pid, d, html.unescape(im.group(1)) if im else ""))
+        if not new or len(ids) >= total or n > 60:
+            return out
+        n += 1
+
+
+def main():
+    products, cats, seen = [], [], set()
+    for key, label, kind, path, spaces in CATEGORIES:
+        count = 0
+        for pid, d, img in list_items(path):
             price = float(d.get("price") or 0)
             if "placeholder" in img or not img or price <= 0:
                 continue
             name = html.unescape(d["name"]).strip()
             url = d["url"].replace("\\/", "/")
-            p = {"id": pid, "cat": key, "name": name, "sku": d.get("sku", ""),
+            # Un mismo producto puede estar en dos categorías (p. ej. gres de piso y de muro).
+            uid = pid if pid not in seen else "%s-%s" % (pid, key)
+            seen.add(pid)
+            p = {"id": uid, "pid": pid, "cat": key, "name": name, "sku": d.get("sku", ""),
                  "price": round(price, 2), "url": url, "imgSrc": img}
             if kind != "objeto":
                 p["tile"] = tile_format(name) or tile_format(re.sub(r"(\d)-(\d)", r"\1.\2", url))
@@ -135,11 +169,9 @@ def main():
                     p["m2PerBox"] = box
             products.append(p)
             count += 1
-        if kind != "objeto" and "otros" not in spaces:
-            spaces = spaces + ["otros"]  # "Otros espacios" muestra todos los pisos y muros
         cats.append({"key": key, "label": label, "kind": kind, "spaces": spaces, "source": BASE + path + ".html"})
         print(f"{label}: {count}")
-    with concurrent.futures.ThreadPoolExecutor(8) as ex:
+    with concurrent.futures.ThreadPoolExecutor(16) as ex:
         list(ex.map(enrich, products))
     for p in products:
         if not p.get("formato") and p.get("tile"):
@@ -147,6 +179,8 @@ def main():
     os.makedirs(os.path.join(ROOT, "img"), exist_ok=True)
     with concurrent.futures.ThreadPoolExecutor(8) as ex:
         list(ex.map(save_image, products))
+    for p in products:
+        p.pop("pid", None)
     out = {"source": BASE, "updated": datetime.date.today().isoformat(), "categories": cats, "products": products}
     dest = os.path.join(ROOT, "data", "catalog.json")
     with open(dest, "w", encoding="utf-8") as f:
