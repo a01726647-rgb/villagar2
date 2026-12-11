@@ -71,6 +71,46 @@ def m2_per_box(name):
     return float(m.group(1).replace(",", ".")) if m else None
 
 
+KIND = {c[0]: c[2] for c in CATEGORIES}
+
+
+def text_of(fragment):
+    return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", fragment))).strip()
+
+
+def enrich(p):
+    """Lee la página del producto: precio final con IVA, m² por caja y formato/medidas."""
+    try:
+        page = fetch(p["url"])
+    except Exception as e:  # sin conexión o página caída: se queda con lo del listado
+        print("  sin detalle:", p["url"], e)
+        return
+    m = re.search(r'id="product-price-%s"[^>]*data-price-amount="([\d.]+)"' % p["id"], page) or \
+        re.search(r'data-price-amount="([\d.]+)"[^>]*data-price-type="finalPrice"', page)
+    if m:
+        p["price"] = round(float(m.group(1)), 2)  # precio de venta con IVA (por caja o por pieza)
+    m = re.search(r"PDP_box_yield\s*=\s*([\d.]+)", page)
+    if m and float(m.group(1)) > 0:
+        p["m2PerBox"] = round(float(m.group(1)), 4)
+    m = re.search(r'class="format-attribute-wrapper">\s*<div class="format-attribute-wrapper">(.*?)</div>', page, re.S)
+    fmt = text_of(m.group(1)) if m else ""
+    fmt = re.sub(r"^Formato:\s*", "", fmt)
+    if not fmt:
+        d = re.search(r'"@type":"Product".*?"description":"((?:[^"\\]|\\.)*)"', page, re.S)
+        try:
+            desc = json.loads('"%s"' % d.group(1)) if d else ""
+        except ValueError:
+            desc = ""
+        mm = re.search(r"(?:Medidas?|Dimensiones|Formato)[:\s]+([\d.,]+\s*(?:x\s*[\d.,]+\s*){1,2}(?:cm|mm|m)?)", desc, re.I)
+        fmt = mm.group(1).strip() if mm else ""
+    if fmt:
+        p["formato"] = fmt
+        if p.get("tile") is None and KIND[p["cat"]] != "objeto":
+            t = tile_format(fmt)
+            if t:
+                p["tile"] = t
+
+
 def main():
     products, cats = [], []
     for key, label, kind, path, spaces in CATEGORIES:
@@ -95,8 +135,15 @@ def main():
                     p["m2PerBox"] = box
             products.append(p)
             count += 1
+        if kind != "objeto" and "otros" not in spaces:
+            spaces = spaces + ["otros"]  # "Otros espacios" muestra todos los pisos y muros
         cats.append({"key": key, "label": label, "kind": kind, "spaces": spaces, "source": BASE + path + ".html"})
         print(f"{label}: {count}")
+    with concurrent.futures.ThreadPoolExecutor(8) as ex:
+        list(ex.map(enrich, products))
+    for p in products:
+        if not p.get("formato") and p.get("tile"):
+            p["formato"] = "x".join(("%g" % v) for v in p["tile"])
     os.makedirs(os.path.join(ROOT, "img"), exist_ok=True)
     with concurrent.futures.ThreadPoolExecutor(8) as ex:
         list(ex.map(save_image, products))

@@ -123,6 +123,8 @@ function visibleCategories() {
 const KIND_LABEL = { piso: 'Piso', muro: 'Pared' };
 /** Con IA configurada, la vista la hace la IA: sin manchas, sin marcar esquinas. */
 const aiMode = () => !!(window.AI && AI.enabled());
+// La detección automática por zonas dejaba manchas en fotos reales: sin IA se marcan las 4 esquinas a mano.
+const USE_AUTO_SEG = false;
 
 function renderModes() {
   document.querySelectorAll('#modeTabs button').forEach((b) => {
@@ -177,9 +179,17 @@ function priceHTML(p) {
   return `<div class="price">${fmt.format(m2)} <small>/ m²</small></div>${box}`;
 }
 
+/** Medidas del producto tal como las publica Gilsa (ej. "30 × 45 cm"). */
+function sizeText(p) {
+  const f = p.formato || (p.tile ? p.tile.join('x') : '');
+  if (!f) return '';
+  const t = f.replace(/\s*x\s*/gi, ' × ');
+  return /[a-z]/i.test(t.replace(/×/g, '')) ? t : t + ' cm';
+}
+
 function renderGrid() {
   const q = $('#search').value.trim().toLowerCase();
-  const allowed = new Set((q ? spaceCategories() : visibleCategories()).map((c) => c.key));
+  const allowed = new Set((q ? spaceCategories().filter((c) => c.kind === state.mode) : visibleCategories()).map((c) => c.key));
   let list = state.catalog.products.filter((p) => allowed.has(p.cat));
   if (q) list = list.filter((p) => (p.name + ' ' + catOf(p).label).toLowerCase().includes(q));
   else list = list.filter((p) => p.cat === state.cat);
@@ -193,7 +203,7 @@ function renderGrid() {
     b.type = 'button';
     b.className = 'prod' + (picked.has(p.id) ? ' picked' : '');
     b.title = p.name;
-    b.innerHTML = `<img loading="lazy" alt="" src="${p.img}"><div class="info"><div class="pname"></div>${priceHTML(p)}</div>`;
+    b.innerHTML = `<img loading="lazy" alt="" src="${p.img}"><div class="info"><div class="pname"></div>${sizeText(p) ? `<div class="psize">📐 ${sizeText(p)}</div>` : ''}${priceHTML(p)}</div>`;
     b.querySelector('.pname').textContent = p.name;
     b.onclick = () => applyProduct(p);
     frag.appendChild(b);
@@ -413,7 +423,7 @@ function renderLayers() {
     row.className = 'layer' + (l === state.selected ? ' sel' : '');
     const what = l.type === 'objeto' ? catOf(l.product).label : KIND_LABEL[l.kind];
     row.innerHTML = `<img alt="" src="${l.product.img}"><div class="name"></div><div class="actions"></div>`;
-    row.querySelector('.name').innerHTML = `<small>${what}</small>`;
+    row.querySelector('.name').innerHTML = `<small>${what}${sizeText(l.product) ? ' · ' + sizeText(l.product) : ''}</small>`;
     row.querySelector('.name').prepend(document.createTextNode(l.product.name));
     const actions = row.querySelector('.actions');
     if (aiMode()) {
@@ -836,7 +846,7 @@ function renderSummary() {
   startAI();
   showFinal();
 
-  const spaceName = { bano: 'Baño', cocina: 'Cocina', sala: 'Sala / comedor', recamara: 'Recámara', exterior: 'Terraza / exterior' }[state.space] || '';
+  const spaceName = { otros: 'Otro espacio', bano: 'Baño', cocina: 'Cocina', sala: 'Sala / comedor', recamara: 'Recámara', exterior: 'Terraza / exterior' }[state.space] || '';
   const { l, w, h } = state.dims;
   $('#summaryMeta').textContent = `${spaceName} · ${fmtNum(l)} × ${fmtNum(w)} m, altura ${fmtNum(h)} m · piso ${fmtNum(l * w)} m²`;
 
@@ -849,7 +859,7 @@ function renderSummary() {
     const isSurf = x.l.type === 'superficie';
     const label = isSurf ? KIND_LABEL[x.l.kind] : catOf(x.p).label;
     tr.innerHTML = `
-      <td><div class="pcell"><img alt="" src="${x.p.img}"><div><a target="_blank" rel="noopener"></a><small>${label} · SKU ${x.p.sku}</small></div></div></td>
+      <td><div class="pcell"><img alt="" src="${x.p.img}"><div><a target="_blank" rel="noopener"></a><small>${label}${sizeText(x.p) ? ' · ' + sizeText(x.p) : ''} · SKU ${x.p.sku}</small></div></div></td>
       <td><input type="number" min="0" step="${isSurf ? 0.1 : 1}" value="${x.qty}"> ${isSurf ? 'm²' : ''}
           ${isSurf ? `<br><small class="muted">${x.p.m2PerBox ? x.units + ' ' + x.unitText : fmtNum(x.units) + ' m² a comprar'}</small>` : ''}</td>
       <td>${isSurf ? `${fmt.format(pricePerM2(x.p))}<br><small class="muted">/ m²${x.p.m2PerBox ? ` · ${fmt.format(x.unitPrice)} la caja` : ''}</small>` : `${fmt.format(x.unitPrice)}<br><small class="muted">/ ${unitLabel(x.p)}</small>`}</td>
@@ -861,7 +871,7 @@ function renderSummary() {
   });
   const total = ls.reduce((s, x) => s + x.subtotal, 0);
   $('#grandTotal').textContent = fmt.format(total);
-  $('#priceNote').textContent = `Precios de referencia publicados en gilsa.com (${state.catalog.updated}), en pesos mexicanos. No incluyen instalación ni envío. Confirma precio, existencia y promociones directamente con Gilsa antes de comprar.`;
+  $('#priceNote').textContent = `Precios de referencia publicados en gilsa.com (${state.catalog.updated}), en pesos mexicanos con IVA. No incluyen instalación ni envío. Confirma precio, existencia y promociones directamente con Gilsa antes de comprar.`;
 }
 function renderSummaryTableOnly() {
   renderSummary(); updateRunning();
@@ -975,7 +985,7 @@ function analyzePhoto(img, sample) {
   state.seg = null;
   state.layers.forEach((l) => { if (l.type === 'superficie') l.regions = null; });
   const status = $('#segStatus');
-  if (sample || typeof SEG === 'undefined' || aiMode()) { state.segP = null; status.hidden = true; return; }
+  if (sample || typeof SEG === 'undefined' || aiMode() || !USE_AUTO_SEG) { state.segP = null; status.hidden = true; return; }
   status.hidden = false;
   status.className = 'seg-status busy';
   status.textContent = 'Analizando tu foto para encontrar el piso y las paredes…';
@@ -1125,7 +1135,7 @@ function init() {
   $('#cameraInput').onchange = onFile;
   $('#fileInput').onchange = onFile;
   setupDrop();
-  if (typeof SEG !== 'undefined' && !aiMode()) setTimeout(() => SEG.warmup(), 1500); // descarga el modelo mientras llenan el paso 1
+  if (typeof SEG !== 'undefined' && !aiMode() && USE_AUTO_SEG) setTimeout(() => SEG.warmup(), 1500); // descarga el modelo mientras llenan el paso 1
   $('#sampleBtn').onclick = () => setPhoto(sampleRoom(), true);
   document.querySelectorAll('#spaceChips button').forEach((b) => {
     b.onclick = () => {

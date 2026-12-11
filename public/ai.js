@@ -24,32 +24,34 @@
 
 
   const fmtTile = (t) => (Array.isArray(t) ? t.map((x) => String(+x)).join(' × ') : String(t));
-  const SPACE = { bano: 'un baño', cocina: 'una cocina', sala: 'una sala / comedor', recamara: 'una recámara', exterior: 'una terraza / exterior' };
+  const SPACE = { otros: 'un espacio interior', bano: 'un baño', cocina: 'una cocina', sala: 'una sala / comedor', recamara: 'una recámara', exterior: 'una terraza / exterior' };
 
   /** items: [{ product, where: 'piso'|'muro'|'objeto', img }] */
   function buildPrompt(items, space, dims) {
+    const size = (p) => (p.formato ? ` (formato ${p.formato.replace(/x/i, ' × ')} cm)` : p.tile ? ` (formato ${fmtTile(p.tile)} cm)` : '');
     const lines = items.map((it, i) => {
       const p = it.product;
       const n = i + 2;
       if (it.where === 'piso') {
-        return `- Imagen ${n}: "${p.name}"${p.tile ? `, loseta de ${fmtTile(p.tile)} cm` : ''}. Úsala para reemplazar TODO el piso visible.`;
+        return `- Imagen ${n} = PISO: "${p.name}"${size(p)}. Cubre TODO el piso visible, de pared a pared y hasta debajo de muebles y sillas.`;
       }
       if (it.where === 'muro') {
-        return `- Imagen ${n}: "${p.name}"${p.tile ? `, pieza de ${fmtTile(p.tile)} cm` : ''}. Úsala para recubrir las paredes (solo las paredes: no techo, puertas, ventanas ni muebles).`;
+        return `- Imagen ${n} = PAREDES: "${p.name}"${size(p)}. Recubre TODAS las paredes visibles, de esquina a esquina y del zoclo hasta el techo. No toques techo, puertas, ventanas, pantallas, apagadores ni muebles.`;
       }
-      return `- Imagen ${n}: "${p.name}". Colócalo una sola vez, en el lugar más lógico del espacio, a escala real, sustituyendo el objeto equivalente si ya existe.`;
+      return `- Imagen ${n}: "${p.name}". Colócalo una sola vez, en el lugar más lógico del espacio, a escala real.`;
     });
-    const medidas = dims && dims.l && dims.w ? ` El espacio mide aproximadamente ${dims.l} × ${dims.w} m${dims.h ? ` y ${dims.h} m de altura` : ''}; respeta el tamaño real de las piezas y sus juntas según esas medidas.` : '';
-    return `Eres un visualizador profesional de remodelación de interiores.
-La imagen 1 es la foto real de ${SPACE[space] || 'un espacio'} de un cliente. Edítala para mostrar cómo quedaría con estos productos de la tienda Gilsa:
+    const medidas = dims && dims.l && dims.w ? `\n- El cuarto mide aprox. ${dims.l} × ${dims.w} m${dims.h ? ` y ${dims.h} m de alto` : ''}: calcula cuántas piezas caben y dibújalas a ese tamaño real, con juntas finas y rectas.` : '';
+    return `Eres un fotógrafo y visualizador profesional de remodelación de interiores.
+La imagen 1 es la foto real de ${SPACE[space] || 'un espacio interior'} de un cliente. Edítala para mostrar cómo quedaría instalado con estos productos de la tienda Gilsa:
 ${lines.join('\n')}
 
-Reglas:
-- Es una edición, no una foto nueva: mantén EXACTAMENTE el mismo encuadre y composición (sin zoom, sin recortar, sin mover ni girar la cámara); cada objeto debe quedar en la misma posición y tamaño que en la imagen 1.
-- Conserva la perspectiva, la cámara, los muebles, las personas, las ventanas, las puertas, el techo y la iluminación de la imagen 1. Cambia solo lo indicado.
-- Copia fielmente el color, el veteado, el acabado y el formato de cada producto de su foto de referencia.${medidas}
-- Las losetas siguen la perspectiva del piso o la pared, con juntas finas y alineadas; integra sombras y reflejos de forma realista.
-- Resultado fotorrealista, sin texto, sin marcas de agua y sin marcos.`;
+Cómo hacerlo (muy importante):
+- Es una EDICIÓN de la imagen 1, no una foto nueva: mismo encuadre, mismo lente y misma posición de cámara, sin zoom ni recorte. Cada mueble, silla, persona, lámpara, pantalla y objeto queda exactamente en su lugar, tamaño y forma.
+- Perspectiva: primero identifica las esquinas del cuarto (donde se juntan dos paredes, y donde la pared se junta con el piso y con el techo). Las juntas de las losetas deben seguir esa geometría: en el piso convergen hacia el mismo punto de fuga que las líneas del cuarto; en cada pared siguen el plano de esa pared y cambian de dirección exactamente en la esquina.
+- Esquinas limpias: el recubrimiento llega justo a cada esquina y a cada borde, sin huecos, manchas, bordes difusos ni material encimado sobre otra superficie. Conserva o agrega un zoclo recto entre pared y piso.
+- Copia fielmente el color, el veteado, el relieve y el acabado de cada producto de su foto de referencia.${medidas}
+- Mantén la iluminación original: las mismas luces, sombras de los muebles sobre el piso nuevo y reflejos suaves según el acabado (mate o brillante).
+- Resultado fotorrealista, como una foto profesional de catálogo. Sin texto, sin marcas de agua, sin marcos.`;
   }
 
   function toBlob(img, max, quality) {
