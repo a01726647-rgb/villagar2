@@ -13,7 +13,7 @@ const fmtNum = (n, d = 2) => n.toLocaleString('es-MX', { maximumFractionDigits: 
 const state = {
   photo: null,          // HTMLImageElement | HTMLCanvasElement
   sample: false,
-  space: null,
+  space: 'bano',        // por ahora solo baños
   dims: { l: 3, w: 2.5, h: 2.4 },
   catalog: null,
   cat: null,            // categoría activa
@@ -113,7 +113,7 @@ const catOf = (p) => state.catalog.byKey[p.cat];
 
 function spaceCategories() {
   const all = $('#allCats').checked || !state.space;
-  return state.catalog.categories.filter((c) => all || c.spaces.includes(state.space));
+  return state.catalog.categories.filter((c) => c.kind !== 'objeto' && (all || c.spaces.includes(state.space)));
 }
 function visibleCategories() {
   const ofMode = (cats) => cats.filter((c) => c.kind === state.mode);
@@ -121,6 +121,8 @@ function visibleCategories() {
   return cats.length ? cats : ofMode(state.catalog.categories);
 }
 const KIND_LABEL = { piso: 'Piso', muro: 'Pared' };
+/** Con IA configurada, la vista la hace la IA: sin manchas, sin marcar esquinas. */
+const aiMode = () => !!(window.AI && AI.enabled());
 
 function renderModes() {
   document.querySelectorAll('#modeTabs button').forEach((b) => {
@@ -135,7 +137,8 @@ function setMode(mode) {
   renderModes(); renderTabs(); renderGrid();
   const existing = state.layers.find((l) => l.type === 'superficie' && l.kind === mode);
   if (existing) { state.selected = existing; renderLayers(); render(); }
-  if (!state.marking) {
+  if (aiMode()) updateAIStage();
+  else if (!state.marking) {
     setHint(mode === 'objeto'
       ? 'Toca un producto para ponerlo en tu foto. Después lo puedes mover y cambiar de tamaño.'
       : `Toca un ${mode === 'piso' ? 'piso' : 'recubrimiento'} para verlo en tu ${mode === 'piso' ? 'piso' : 'pared'}.`);
@@ -237,6 +240,17 @@ async function applyProduct(p) {
       state.selected = layer;
     }
     setHint('Arrastra el producto para moverlo. Usa el control de tamaño o el punto de la esquina para escalarlo.');
+  } else if (aiMode()) {
+    let layer = state.layers.find((l) => l.type === 'superficie' && l.kind === kind);
+    if (layer) layer.product = p;
+    else {
+      layer = { id: layerSeq++, type: 'superficie', kind, product: p, tile: null, quad: defaultQuad(kind), regions: null, scale: 1 };
+      state.layers.push(layer);
+    }
+    state.selected = layer;
+    sortLayers(); renderLayers(); renderGrid(); updateRunning();
+    scheduleAI();
+    return;
   } else {
     const tile = trimWhite(img, false);
     if (state.marking && state.marking.kind === kind) {
@@ -376,6 +390,7 @@ function sortLayers() {
 }
 
 function removeLayer(layer) {
+  if (aiMode()) setTimeout(scheduleAI, 0);
   if (state.marking && state.marking.layer === layer) { state.marking = null; updateMarkingUI(); }
   state.layers = state.layers.filter((l) => l !== layer);
   if (state.selected === layer) state.selected = null;
@@ -401,7 +416,9 @@ function renderLayers() {
     row.querySelector('.name').innerHTML = `<small>${what}</small>`;
     row.querySelector('.name').prepend(document.createTextNode(l.product.name));
     const actions = row.querySelector('.actions');
-    if (l.type === 'objeto') {
+    if (aiMode()) {
+      // la IA coloca el producto: no hay nada que ajustar a mano
+    } else if (l.type === 'objeto') {
       const r = document.createElement('input');
       r.type = 'range'; r.min = 3; r.max = 80; r.value = Math.round(l.w * 100); r.title = 'Tamaño';
       r.oninput = () => { l.w = r.value / 100; render(); };
@@ -456,6 +473,12 @@ function render(opts = {}) {
   const W = canvas.width, H = canvas.height;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, W, H);
+  if (aiMode()) {
+    const ai = state.ai;
+    const img = ai && ai.status === 'ok' && ai.key === aiKey() && ai.img;
+    ctx.drawImage((!opts.original && img) || state.photo, 0, 0, W, H);
+    return;
+  }
   ctx.drawImage(state.photo, 0, 0, W, H);
   const m = state.marking;
   for (const l of state.layers) {
@@ -713,7 +736,7 @@ function hitSurface(l, x, y) {
 
 let drag = null;
 canvas.addEventListener('pointerdown', (e) => {
-  if (!state.photo) return;
+  if (!state.photo || aiMode()) return;
   const p = toCanvas(e), W = canvas.width, H = canvas.height, tol = handleSize() * 1.8;
   if (state.marking) {
     e.preventDefault();
@@ -805,7 +828,7 @@ function updateRunning() {
 }
 
 function renderSummary() {
-  render({ clean: true });
+  render({ clean: true, original: true });
   let url = '';
   try { url = canvas.toDataURL('image/jpeg', 0.9); } catch { url = ''; }
   render();
@@ -859,19 +882,51 @@ function aiItems() {
   return items.sort((a, b) => order[a.where] - order[b.where]).slice(0, 8);
 }
 
-/** Pide la imagen a la IA solo si cambió la foto o los productos. */
+function aiKey() {
+  return state.photoId + '|' + aiItems().map((i) => i.where + ':' + i.product.id).join(',') + '|' + state.space;
+}
+
+/** Pide la imagen a la IA solo si cambió la foto o los productos. Devuelve el trabajo (compartido entre pasos 2 y 3). */
 function startAI() {
-  if (!window.AI || !AI.enabled() || !state.photo) { state.view = 'montaje'; return; }
+  if (!aiMode() || !state.photo) { state.view = 'montaje'; return null; }
   const items = aiItems();
-  if (!items.length) { state.view = 'montaje'; return; }
-  const key = state.photoId + '|' + items.map((i) => i.where + ':' + i.product.id).join(',') + '|' + state.space;
-  if (state.ai && state.ai.key === key) return;
-  const job = { key, status: 'busy', url: '', error: '' };
+  if (!items.length) { state.view = 'montaje'; return null; }
+  const key = aiKey();
+  if (state.ai && state.ai.key === key && state.ai.status !== 'error') return state.ai;
+  const job = { key, status: 'busy', url: '', error: '', img: null };
   state.ai = job; state.view = 'ai';
   AI.generate({ photo: state.photo, items, space: state.space, dims: state.dims, loadImage })
-    .then((url) => { job.status = 'ok'; job.url = url; })
+    .then((url) => new Promise((res, rej) => { const im = new Image(); im.onload = () => res([url, im]); im.onerror = rej; im.src = url; }))
+    .then(([url, im]) => { job.status = 'ok'; job.url = url; job.img = im; })
     .catch((e) => { job.status = 'error'; job.error = e.message || String(e); console.warn('IA:', e); })
-    .finally(() => { if (state.ai === job) showFinal(); });
+    .finally(() => { if (state.ai === job) { showFinal(); updateAIStage(); } });
+  updateAIStage();
+  return job;
+}
+
+let aiTimer = 0;
+/** Paso 2: espera un momento por si el cliente sigue tocando productos, y luego pide la vista. */
+function scheduleAI() {
+  clearTimeout(aiTimer);
+  if (!aiMode()) return;
+  if (!aiItems().length) { updateAIStage(); render(); return; }
+  $('.canvas-wrap').classList.add('busy');
+  setHint('Preparando tu vista…');
+  aiTimer = setTimeout(startAI, 1200);
+}
+
+function updateAIStage() {
+  if (!aiMode()) return;
+  const ai = state.ai, cur = ai && ai.key === aiKey();
+  const busy = !!(cur && ai.status === 'busy');
+  $('.canvas-wrap').classList.toggle('busy', busy);
+  const hint = $('#hint');
+  hint.classList.toggle('busy', busy);
+  if (!aiItems().length) setHint('Elige un piso o una pared y la IA lo pondrá en tu foto, con la perspectiva correcta.');
+  else if (busy) setHint('Creando tu foto con IA… suele tardar entre 20 y 45 segundos.');
+  else if (cur && ai.status === 'ok') setHint('✨ Listo. Toca otro producto para comparar o pasa a "Ver resumen y precio".');
+  else if (cur && ai.status === 'error') setHint('No se pudo crear la foto con IA (' + ai.error + '). Toca el producto otra vez para reintentar.');
+  render();
 }
 
 function showFinal() {
@@ -887,10 +942,10 @@ function showFinal() {
   $('#finalWrap').classList.toggle('busy', !!(active && ai.status === 'busy' && state.view === 'ai'));
   st.hidden = !active; tg.hidden = !(ai && ai.status === 'ok');
   if (!active) { $('#aiNote').hidden = true; return; }
-  if (ai.status === 'busy') { st.className = 'seg-status busy'; st.textContent = 'Creando la foto con IA… suele tardar entre 10 y 40 segundos. Mientras, ves un montaje rápido.'; }
-  else if (ai.status === 'ok') { st.className = 'seg-status ok'; st.textContent = useAI ? '✨ Vista generada con IA (imagen ilustrativa).' : 'Estás viendo el montaje rápido.'; }
-  else { st.className = 'seg-status warn'; st.textContent = 'No se pudo crear la foto con IA (' + ai.error + '). Te mostramos el montaje rápido.'; }
-  tg.textContent = useAI ? 'Ver montaje rápido' : 'Ver foto con IA ✨';
+  if (ai.status === 'busy') { st.className = 'seg-status busy'; st.textContent = 'Creando la foto con IA… suele tardar entre 20 y 45 segundos.'; }
+  else if (ai.status === 'ok') { st.className = 'seg-status ok'; st.textContent = useAI ? '✨ Vista generada con IA (imagen ilustrativa).' : 'Estás viendo tu foto original.'; }
+  else { st.className = 'seg-status warn'; st.textContent = 'No se pudo crear la foto con IA (' + ai.error + ').'; }
+  tg.textContent = useAI ? 'Ver foto original' : 'Ver foto con IA ✨';
   $('#aiNote').hidden = false;
 }
 
@@ -899,7 +954,11 @@ function go(step) {
   [1, 2, 3].forEach((n) => ($('#step' + n).hidden = n !== step));
   document.querySelectorAll('#steps li').forEach((li) => li.classList.toggle('active', +li.dataset.step === step));
   window.scrollTo(0, 0);
-  if (step === 2) { renderModes(); renderTabs(); renderGrid(); render(); renderLayers(); updateRunning(); }
+  if (step === 2) {
+    $('#shadeLabel').hidden = aiMode();
+    renderModes(); renderTabs(); renderGrid(); render(); renderLayers(); updateRunning();
+    if (aiMode()) { if (aiItems().length) startAI(); updateAIStage(); }
+  }
   else if (state.marking) finishWithSuggested(); // si se va sin marcar, usamos el área aproximada en vez de perder el producto
   if (step === 3) renderSummary();
 }
@@ -916,7 +975,7 @@ function analyzePhoto(img, sample) {
   state.seg = null;
   state.layers.forEach((l) => { if (l.type === 'superficie') l.regions = null; });
   const status = $('#segStatus');
-  if (sample || typeof SEG === 'undefined') { state.segP = null; status.hidden = true; return; }
+  if (sample || typeof SEG === 'undefined' || aiMode()) { state.segP = null; status.hidden = true; return; }
   status.hidden = false;
   status.className = 'seg-status busy';
   status.textContent = 'Analizando tu foto para encontrar el piso y las paredes…';
@@ -1066,7 +1125,7 @@ function init() {
   $('#cameraInput').onchange = onFile;
   $('#fileInput').onchange = onFile;
   setupDrop();
-  if (typeof SEG !== 'undefined') setTimeout(() => SEG.warmup(), 1500); // descarga el modelo mientras llenan el paso 1
+  if (typeof SEG !== 'undefined' && !aiMode()) setTimeout(() => SEG.warmup(), 1500); // descarga el modelo mientras llenan el paso 1
   $('#sampleBtn').onclick = () => setPhoto(sampleRoom(), true);
   document.querySelectorAll('#spaceChips button').forEach((b) => {
     b.onclick = () => {
