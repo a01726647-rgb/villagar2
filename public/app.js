@@ -162,6 +162,18 @@ function unitLabel(p) {
   return p.m2PerBox ? `caja (${fmtNum(p.m2PerBox)} m²)` : 'm²';
 }
 
+/** Precio por m² de pisos y muros (si se vende por caja, se divide entre los m² de la caja). */
+function pricePerM2(p) {
+  if (catOf(p).kind === 'objeto') return null;
+  return p.m2PerBox ? p.price / p.m2PerBox : p.price;
+}
+function priceHTML(p) {
+  const m2 = pricePerM2(p);
+  if (m2 == null) return `<div class="price">${fmt.format(p.price)} <small>/ pieza</small></div>`;
+  const box = p.m2PerBox ? `<div class="box muted">${fmt.format(p.price)} la caja de ${fmtNum(p.m2PerBox)} m²</div>` : '';
+  return `<div class="price">${fmt.format(m2)} <small>/ m²</small></div>${box}`;
+}
+
 function renderGrid() {
   const q = $('#search').value.trim().toLowerCase();
   const allowed = new Set((q ? spaceCategories() : visibleCategories()).map((c) => c.key));
@@ -178,7 +190,7 @@ function renderGrid() {
     b.type = 'button';
     b.className = 'prod' + (picked.has(p.id) ? ' picked' : '');
     b.title = p.name;
-    b.innerHTML = `<img loading="lazy" alt="" src="${p.img}"><div class="info"><div class="pname"></div><div class="price">${fmt.format(p.price)} <small>/ ${unitLabel(p)}</small></div></div>`;
+    b.innerHTML = `<img loading="lazy" alt="" src="${p.img}"><div class="info"><div class="pname"></div>${priceHTML(p)}</div>`;
     b.querySelector('.pname').textContent = p.name;
     b.onclick = () => applyProduct(p);
     frag.appendChild(b);
@@ -816,7 +828,7 @@ function renderSummary() {
       <td><div class="pcell"><img alt="" src="${x.p.img}"><div><a target="_blank" rel="noopener"></a><small>${label} · SKU ${x.p.sku}</small></div></div></td>
       <td><input type="number" min="0" step="${isSurf ? 0.1 : 1}" value="${x.qty}"> ${isSurf ? 'm²' : ''}
           ${isSurf ? `<br><small class="muted">${x.p.m2PerBox ? x.units + ' ' + x.unitText : fmtNum(x.units) + ' m² a comprar'}</small>` : ''}</td>
-      <td>${fmt.format(x.unitPrice)}<br><small class="muted">/ ${unitLabel(x.p)}</small></td>
+      <td>${isSurf ? `${fmt.format(pricePerM2(x.p))}<br><small class="muted">/ m²${x.p.m2PerBox ? ` · ${fmt.format(x.unitPrice)} la caja` : ''}</small>` : `${fmt.format(x.unitPrice)}<br><small class="muted">/ ${unitLabel(x.p)}</small>`}</td>
       <td>${fmt.format(x.subtotal)}</td>`;
     const a = tr.querySelector('a'); a.href = x.p.url; a.textContent = x.p.name;
     const inp = tr.querySelector('input');
