@@ -18,17 +18,6 @@ La app es un sitio estático (todo vive en `public/`), así que se publica con G
 2. Cada push a `main` publica la app con el workflow `.github/workflows/pages.yml` (también se puede correr a mano desde la pestaña **Actions**).
 3. Queda en **https://a01726647-rgb.github.io/villagar2/**
 
-### Dominio propio (villagar.mx)
-
-1. Comprar el dominio `villagar.mx` (por ejemplo en GoDaddy, Namecheap, Akky o Google/Squarespace Domains).
-2. En el proveedor del dominio, agregar estos registros DNS:
-   - Para `villagar.mx`: cuatro registros **A** que apunten a `185.199.108.153`, `185.199.109.153`, `185.199.110.153` y `185.199.111.153`.
-   - Para `www`: un registro **CNAME** que apunte a `a01726647-rgb.github.io`.
-3. En el repositorio (lo hace el dueño): **Settings → Pages → Custom domain**, escribir `villagar.mx`, guardar y, cuando GitHub termine de revisar el dominio, activar **Enforce HTTPS**.
-4. En Cloudflare, en el Worker `villagar-ai`: **Settings → Variables**, poner `ALLOWED_ORIGINS` con el valor
-   `https://a01726647-rgb.github.io,https://villagar.mx,https://www.villagar.mx,http://localhost:3000`
-   (o volver a publicar el Worker, que ya trae esa lista). Sin esto, la vista con IA no funciona desde villagar.mx.
-
 ## Cómo correrla en tu computadora
 
 Requiere Node.js 18 o más reciente (no hay dependencias que instalar).

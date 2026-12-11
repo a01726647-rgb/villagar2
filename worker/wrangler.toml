@@ -5,7 +5,7 @@ compatibility_date = "2025-06-01"
 [vars]
 MODEL = "gpt-image-2"      # modelo de OpenAI
 QUALITY = "medium"         # low | medium | high
-ALLOWED_ORIGINS = "https://a01726647-rgb.github.io,https://villagar.mx,https://www.villagar.mx,http://localhost:3000"
+ALLOWED_ORIGINS = "https://a01726647-rgb.github.io,http://localhost:3000"
 
 # Máximo 6 fotos por minuto por persona (IP).
 [[ratelimits]]
