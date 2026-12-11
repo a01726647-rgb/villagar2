@@ -15,4 +15,21 @@ window.VILLAGAR_CONFIG = {
     city: '',               // ej. 'Monterrey, Nuevo León'
     hours: '',              // ej. 'Lunes a viernes · 9:00 a 18:00'
   },
+
+  // Costo aproximado de instalación (mano de obra, pesos con IVA) que se suma a la cotización.
+  // Pisos y paredes: por m². Productos de baño: por pieza. Ajústalo a lo que cobran tus instaladores.
+  install: {
+    piso: 260,            // loseta cerámica, porcelánica o de gres
+    pisoGranFormato: 360, // losetas de 60 cm o más por lado
+    muro: 300,            // azulejo en pared
+    m2: {                 // por categoría (si no está aquí, se usa piso o muro)
+      'vinilico-spc': 150, 'vinilico-pvc': 150, laminados: 150, 'madera-ingenieria': 220, deck: 200, pavers: 220,
+      malla: 450, brick: 400, 'piedra-natural': 450, 'panel-wpc': 200,
+    },
+    pieza: {              // por pieza
+      lavabos: 900, sanitarios: 1000, asientos: 150, 'muebles-bano': 1500, botiquines: 500, espejos: 450,
+      'griferia-lavabo': 600, 'griferia-regadera': 900, 'griferia-tina': 900, tinas: 3000, 'accesorios-bano': 250,
+    },
+    piezaDefault: 500,
+  },
 };

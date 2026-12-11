@@ -196,6 +196,38 @@ function sizeText(p) {
   return /[a-z]/i.test(t.replace(/×/g, '')) ? t : t + ' cm';
 }
 
+const NAME_SMALL = new Set(['de', 'del', 'la', 'el', 'para', 'con', 'sin', 'y', 'en', 'a', 'al', 'por']);
+const NAME_KEEP_UP = new Set(['WPC', 'SPC', 'PVC', 'LED', 'II', 'III', 'IV', 'XL', 'CR']);
+/** Nombre para mostrar: los nombres que vienen en mayúsculas del sistema de Gilsa ("208 PISO PORCELANICO 59.6X120 SANTORINI BONE MATE 1.43 M2")
+ * se limpian a "Santorini Bone Mate": sin códigos, medidas ni abreviaturas. El nombre original se sigue usando para la IA. */
+function niceName(p) {
+  const n = String(p.name || '').replace(/\s+/g, ' ').trim();
+  if (!(n === n.toUpperCase() && /[A-Z]{3}/.test(n))) return n;
+  let s = ' ' + n + ' ';
+  s = s.replace(/^\s*(DES\s+)?(\d{1,4}[\s-]+)?([A-Z]{0,3}-?\d{3,}[\w-]*\s+)*(\d{1,4}\s+\d{5,}\s+)?/, ' ');
+  s = s.replace(/^\s*(\d{1,4}\s+)?([A-Z]{1,3}-\d+\s+)?/, ' ');
+  s = s.replace(/\b(PISO|MURO)\s+(PORCELANICO|CERAMICO|DE GRES|GRES)\b/g, ' ').replace(/\bDECORADO\s+MALLA\b/g, ' ').replace(/\bPANEL WPC\b/g, ' Panel WPC ');
+  s = s.replace(/\(\s*\d+(\.\d+)?\s*X\s*\d+(\.\d+)?\s*\)/g, ' ');
+  s = s.replace(/\b\d+(\.\d+)?\s*X\s*\d+(\.\d+)?(\s*X\s*\d+(\.\d+)?)?\s*(NR|R|CM|MM)?\b/g, ' ');
+  s = s.replace(/\b\d+(\.\d+)?\s*M2\b/g, ' ').replace(/\b\d+\s*CAJAS?\b.*$/g, ' ').replace(/\b(PZAS?|PZ|V\d+|\d+\s*MM|\d+\.\d+)\b/g, ' ');
+  s = s.replace(/^\s*(DESCONTINUADO|DES)\b(\s+\d+)?/, ' ');
+  const ABBR = { CR: 'CROMO', CRO: 'CROMO', LAV: 'LAVABO', MEZC: 'MEZCLADORA', MEZCL: 'MEZCLADORA', MONOM: 'MONOMANDO', MONO: 'MONOMANDO', TOA: 'TOALLERO',
+    AX: 'AXOR', UNIV: 'UNIVERSAL', UNIVER: 'UNIVERSAL', UNI: 'UNIVERSAL', CEP: 'CEPILLADO', MT: 'MATE', PU: 'PULIDO', NGO: 'NEGRO', PC: 'CROMO PULIDO', LAVABADO: 'LAVABO', TERMOSTADO: 'TERMOSTATO' };
+  s = s.replace(/\bC\/(?=[A-Z])/g, 'CON ').replace(/\bS\/(?=[A-Z])/g, 'SIN ').replace(/\//g, ' / ');
+  s = s.replace(/\b[A-Z]+\b/g, (w) => ABBR[w] || w).replace(/ \/ /g, '/');
+  s = s.replace(/\s+/g, ' ').trim();
+  if (!s) return n;
+  return s.split(' ').map((w, i) => {
+    if (NAME_KEEP_UP.has(w)) return w;
+    const lw = w.toLowerCase();
+    if (i > 0 && NAME_SMALL.has(lw)) return lw;
+    if (/\d/.test(w)) return w;
+    return lw.charAt(0).toUpperCase() + lw.slice(1);
+  }).join(' ').replace(/\bO\.novo\b/i, 'O.Novo');
+}
+/** Productos que Gilsa marca como descontinuados ("DES 140-…", "DESCONTINUADO …"): no se ofrecen. */
+const isDiscontinued = (p) => /^\s*(DES\s+\d|DESCONTINUADO\b)/i.test(p.name || '');
+
 /* ---------- filtros del catálogo (datos reales de los filtros de gilsa.com) ---------- */
 const FILTERS = [['tipo', 'Tipo de producto'], ['material', 'Material'], ['acabado', 'Acabado'], ['estilo', 'Estilo'], ['marca', 'Marca'], ['forma', 'Forma']];
 const SWATCH = {
@@ -297,8 +329,8 @@ function clearFilters() {
 function baseList() {
   const q = $('#search').value.trim().toLowerCase();
   const allowed = new Set((q ? spaceCategories().filter((c) => c.kind === state.mode) : visibleCategories()).map((c) => c.key));
-  let list = state.catalog.products.filter((p) => allowed.has(p.cat));
-  if (q) list = list.filter((p) => (p.name + ' ' + catOf(p).label + ' ' + Object.values(p.attrs || {}).join(' ')).toLowerCase().includes(q));
+  let list = state.catalog.products.filter((p) => allowed.has(p.cat) && !isDiscontinued(p));
+  if (q) list = list.filter((p) => (p.name + ' ' + niceName(p) + ' ' + catOf(p).label + ' ' + Object.values(p.attrs || {}).join(' ')).toLowerCase().includes(q));
   else list = list.filter((p) => p.cat === state.cat);
   return list;
 }
@@ -333,7 +365,7 @@ function renderGrid() {
     const tags = [a.color, a.acabado].filter(Boolean).join(' · ');
     const dot = a.color ? `<i class="dot" style="background:${SWATCH[a.color.toLowerCase()] || '#ccc'}"></i>` : '';
     b.innerHTML = `<img loading="lazy" alt="" src="${p.img}"><div class="info"><div class="pname"></div>${tags ? `<div class="ptags">${dot}<span></span></div>` : ''}${sizeText(p) ? `<div class="psize">${sizeText(p)}</div>` : ''}${priceHTML(p)}</div>`;
-    b.querySelector('.pname').textContent = p.name;
+    b.querySelector('.pname').textContent = niceName(p);
     if (tags) b.querySelector('.ptags span').textContent = tags;
     b.onclick = () => applyProduct(p);
     frag.appendChild(b);
@@ -363,7 +395,7 @@ function surfaceSize(kind) {
 
 async function applyProduct(p) {
   const kind = catOf(p).kind;
-  setHint('Cargando ' + p.name + '…');
+  setHint('Cargando ' + niceName(p) + '…');
   let img;
   try { img = await loadImage(p.img); } catch (e) { setHint('No se pudo cargar la imagen del producto.'); return; }
 
@@ -565,7 +597,7 @@ function renderLayers() {
     const what = l.type === 'objeto' ? catOf(l.product).label : KIND_LABEL[l.kind];
     row.innerHTML = `<img alt="" src="${l.product.img}"><div class="name"></div><div class="actions"></div>`;
     row.querySelector('.name').innerHTML = `<small>${what}${sizeText(l.product) ? ' · ' + sizeText(l.product) : ''}</small>`;
-    row.querySelector('.name').prepend(document.createTextNode(l.product.name));
+    row.querySelector('.name').prepend(document.createTextNode(niceName(l.product)));
     const actions = row.querySelector('.actions');
     if (aiMode()) {
       // la IA coloca el producto: no hay nada que ajustar a mano
@@ -628,6 +660,7 @@ function render(opts = {}) {
     const ai = state.ai;
     const img = ai && ai.status === 'ok' && ai.key === aiKey() && ai.img;
     ctx.drawImage((!opts.original && img) || state.photo, 0, 0, W, H);
+    if (!opts.original) updateMini();
     return;
   }
   ctx.drawImage(state.photo, 0, 0, W, H);
@@ -639,6 +672,7 @@ function render(opts = {}) {
   }
   if (m) drawMarking(m);
   else if (!opts.clean && state.selected) drawSelection(state.selected);
+  if (!opts.clean) updateMini();
 }
 
 function drawMarking(m) {
@@ -951,6 +985,18 @@ function defaultQty(l) {
   return l.kind === 'piso' ? area / sameKind.length : area;
 }
 
+/** Costo aproximado de instalación por m² (pisos y paredes) o por pieza (productos de baño), desde config.js. */
+function installRate(p, l) {
+  const c = (window.VILLAGAR_CONFIG || {}).install;
+  if (!c) return 0;
+  if (l.type === 'objeto') return (c.pieza || {})[p.cat] ?? c.piezaDefault ?? 0;
+  if ((c.m2 || {})[p.cat] != null) return c.m2[p.cat];
+  if (l.kind === 'muro') return c.muro || 0;
+  const big = p.tile && Math.max(...p.tile.map(Number)) >= 60;
+  return (big ? c.pisoGranFormato : c.piso) || 0;
+}
+const wantInstall = () => !!($('#installChk') && $('#installChk').checked && (window.VILLAGAR_CONFIG || {}).install);
+
 function lines() {
   const waste = $('#wasteChk').checked ? 1.1 : 1;
   return state.layers.map((l) => {
@@ -968,13 +1014,21 @@ function lines() {
       units = qty * waste; unitText = 'm²';
       subtotal = units * p.price;
     }
-    return { l, p, qty, units, unitPrice, unitText, subtotal };
+    const rate = installRate(p, l);
+    const install = (l.type === 'objeto' ? units : qty) * rate;
+    return { l, p, qty, units, unitPrice, unitText, subtotal, rate, install };
   });
+}
+/** Total de materiales e instalación (si está activada) de una lista de líneas. */
+function totals(ls) {
+  const materials = ls.reduce((s, x) => s + x.subtotal, 0);
+  const install = wantInstall() ? ls.reduce((s, x) => s + x.install, 0) : 0;
+  return { materials, install, total: materials + install };
 }
 
 function updateRunning() {
   const ls = lines();
-  const total = ls.reduce((s, x) => s + x.subtotal, 0);
+  const total = totals(ls).materials;
   $('#runningTotal').textContent = ls.length ? `${ls.length} producto${ls.length > 1 ? 's' : ''} · ${fmt.format(total)}` : 'Aún no eliges productos';
 }
 
@@ -1005,30 +1059,72 @@ function renderSummary() {
           ${isSurf ? `<br><small class="muted">${x.p.m2PerBox ? x.units + ' ' + x.unitText : fmtNum(x.units) + ' m² a comprar'}</small>` : ''}</td>
       <td>${isSurf ? `${fmt.format(pricePerM2(x.p))}<br><small class="muted">/ m²${x.p.m2PerBox ? ` · ${fmt.format(x.unitPrice)} la caja` : ''}</small>` : `${fmt.format(x.unitPrice)}<br><small class="muted">/ ${unitLabel(x.p)}</small>`}</td>
       <td>${fmt.format(x.subtotal)}</td>`;
-    const a = tr.querySelector('a'); a.href = x.p.url; a.textContent = x.p.name;
+    const a = tr.querySelector('a'); a.href = x.p.url; a.textContent = niceName(x.p); a.title = x.p.name;
     const inp = tr.querySelector('input');
     inp.onchange = () => { state.qty[x.l.id] = Math.max(0, parseFloat(inp.value) || 0); renderSummaryTableOnly(); };
     tbody.appendChild(tr);
   });
-  const total = ls.reduce((s, x) => s + x.subtotal, 0);
-  $('#grandTotal').textContent = fmt.format(total);
-  updateWhatsApp(ls, total, spaceName);
-  $('#priceNote').textContent = `Precios de referencia publicados en gilsa.com (${state.catalog.updated}), en pesos mexicanos con IVA. No incluyen instalación ni envío. Confirma precio, existencia y promociones directamente con Gilsa antes de comprar.`;
+  const t = totals(ls);
+  if (t.install > 0) {
+    const tr = document.createElement('tr');
+    tr.className = 'install-row';
+    const parts = ls.filter((x) => x.install > 0).map((x) => x.l.type === 'objeto'
+      ? `${catOf(x.p).label}: ${x.units} × ${fmt.format(x.rate)}`
+      : `${KIND_LABEL[x.l.kind]}: ${fmtNum(x.qty)} m² × ${fmt.format(x.rate)}`);
+    tr.innerHTML = `<td colspan="3"><b>Instalación aproximada</b> <small class="muted">(mano de obra)</small><br><small class="muted"></small></td><td>${fmt.format(t.install)}</td>`;
+    tr.querySelector('small:last-child').textContent = parts.join(' · ');
+    tbody.appendChild(tr);
+  }
+  $('#grandTotal').textContent = fmt.format(t.total);
+  updateWhatsApp(ls, t, spaceName);
+  renderCompare();
+  $('#priceNote').textContent = `Precios de referencia publicados en gilsa.com (${state.catalog.updated}), en pesos mexicanos con IVA. ` +
+    (t.install > 0 ? 'La instalación es un estimado de mano de obra; no incluye adhesivo, boquilla, retiro del material anterior ni envío. ' : 'No incluye instalación ni envío. ') +
+    'Confirma precio, existencia y promociones directamente con Gilsa antes de comprar.';
 }
-/** Botón "Enviar cotización por WhatsApp": abre WhatsApp con la lista de productos y el total ya escritos. */
-function updateWhatsApp(ls, total, spaceName) {
+const waNumber = () => String(((window.VILLAGAR_CONFIG || {}).company || {}).whatsapp || '').replace(/\D/g, '');
+/** Botón "Enviar cotización por WhatsApp": prepara el mensaje con la lista de productos y el total.
+ * Antes de abrir WhatsApp se piden nombre y teléfono (ver sendLead). */
+function updateWhatsApp(ls, t, spaceName) {
   const btn = $('#waBtn');
-  const num = String(((window.VILLAGAR_CONFIG || {}).company || {}).whatsapp || '').replace(/\D/g, '');
-  btn.hidden = !num || !ls.length;
-  if (btn.hidden) return;
+  btn.hidden = !waNumber() || !ls.length;
+  if (btn.hidden) { $('#leadForm').hidden = true; return; }
   const { l, w, h } = state.dims;
   const items = ls.map((x) => {
     const qty = x.l.type === 'objeto' ? `${x.units} ${x.unitText}`
       : x.p.m2PerBox ? `${x.units} ${x.unitText}` : `${fmtNum(x.units)} m²`;
-    return `• ${x.p.name} (SKU ${x.p.sku}): ${qty} · ${fmt.format(x.subtotal)}`;
+    return `• ${niceName(x.p)} (SKU ${x.p.sku}): ${qty} · ${fmt.format(x.subtotal)}`;
   });
-  const msg = `Hola, me interesa esta cotización de Villagar:\n${spaceName} de ${fmtNum(l)} × ${fmtNum(w)} m, altura ${fmtNum(h)} m\n\n${items.join('\n')}\n\nTotal estimado: ${fmt.format(total)} (con IVA, sin instalación ni envío)`;
-  btn.href = `https://wa.me/${num}?text=${encodeURIComponent(msg)}`;
+  const totalsTxt = t.install > 0
+    ? `Materiales: ${fmt.format(t.materials)}\nInstalación aproximada: ${fmt.format(t.install)}\nTotal estimado: ${fmt.format(t.total)} (con IVA, sin envío)`
+    : `Total estimado: ${fmt.format(t.total)} (con IVA, sin instalación ni envío)`;
+  state.waBody = `${spaceName} de ${fmtNum(l)} × ${fmtNum(w)} m, altura ${fmtNum(h)} m\n\n${items.join('\n')}\n\n${totalsTxt}`;
+}
+function openLeadForm() {
+  const f = $('#leadForm');
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem('villagar-lead') || '{}'); } catch { /* sin datos guardados */ }
+  if (!$('#leadName').value && saved.name) $('#leadName').value = saved.name;
+  if (!$('#leadPhone').value && saved.phone) $('#leadPhone').value = saved.phone;
+  $('#leadError').hidden = true; $('#leadDone').hidden = true;
+  f.hidden = false;
+  f.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  setTimeout(() => ($('#leadName').value ? $('#leadPhone') : $('#leadName')).focus({ preventScroll: true }), 350);
+}
+function sendLead(e) {
+  e.preventDefault();
+  const name = $('#leadName').value.trim().replace(/\s+/g, ' ');
+  const phone = $('#leadPhone').value.replace(/\D/g, '').replace(/^52(?=\d{10}$)/, '');
+  const err = $('#leadError');
+  if (name.length < 2) { err.textContent = 'Escribe tu nombre.'; err.hidden = false; $('#leadName').focus(); return; }
+  if (phone.length !== 10) { err.textContent = 'Escribe tu teléfono a 10 dígitos (por ejemplo 81 1234 5678).'; err.hidden = false; $('#leadPhone').focus(); return; }
+  try { localStorage.setItem('villagar-lead', JSON.stringify({ name, phone })); } catch { /* modo privado */ }
+  const msg = `Hola, soy ${name} (tel. ${phone}). Me interesa esta cotización de Villagar:\n${state.waBody || ''}`;
+  window.open(`https://wa.me/${waNumber()}?text=${encodeURIComponent(msg)}`, '_blank', 'noopener');
+  $('#leadForm').hidden = true;
+  const done = $('#leadDone');
+  done.textContent = `¡Gracias, ${name.split(' ')[0]}! Se abrió WhatsApp con tu cotización: solo toca "Enviar". Si no se abrió, escríbenos al ${((window.VILLAGAR_CONFIG || {}).company || {}).whatsappLabel || waNumber()}.`;
+  done.hidden = false;
 }
 function renderSummaryTableOnly() {
   renderSummary(); updateRunning();
@@ -1053,6 +1149,20 @@ function aiKey() {
   return state.photoId + '|' + aiItems().map((i) => i.where + ':' + i.product.id).join(',') + '|' + state.space;
 }
 
+/** Explica el error de la IA con palabras de cliente. */
+function aiErrorText(e) {
+  const m = String((e && e.message) || e || '');
+  if (/429|Demasiadas/i.test(m)) return 'Hay muchas personas creando fotos en este momento. Espera un minuto y vuelve a intentar.';
+  if (/Failed to fetch|NetworkError|Load failed|network/i.test(m)) return 'No hay conexión con el servicio. Revisa tu internet y vuelve a intentar.';
+  if (/demasiado grande|413/i.test(m)) return 'Tu foto es muy pesada. Prueba con otra foto o tómala de nuevo.';
+  if (/safety|moderation|rechaz/i.test(m)) return 'La IA no pudo procesar esta foto. Prueba con otra foto del espacio, sin personas.';
+  return 'La IA no respondió esta vez (' + m.slice(0, 80) + '). Vuelve a intentar.';
+}
+
+// Fotos ya creadas (por combinación de productos): volver a una combinación no cuesta otra foto.
+const aiCache = new Map();
+state.versions = [];
+
 /** Pide la imagen a la IA solo si cambió la foto o los productos. Devuelve el trabajo (compartido entre pasos 2 y 3). */
 function startAI() {
   if (!aiMode() || !state.photo) { state.view = 'montaje'; return null; }
@@ -1060,15 +1170,104 @@ function startAI() {
   if (!items.length) { state.view = 'montaje'; return null; }
   const key = aiKey();
   if (state.ai && state.ai.key === key && state.ai.status !== 'error') return state.ai;
-  const job = { key, status: 'busy', url: '', error: '', img: null };
+  const cached = aiCache.get(key);
+  if (cached) { state.ai = cached; state.view = 'ai'; showFinal(); updateAIStage(); return cached; }
+  const job = { key, status: 'busy', url: '', error: '', img: null,
+    layers: state.layers.map((l) => ({ ...l })), qty: { ...state.qty } };
   state.ai = job; state.view = 'ai';
   AI.generate({ photo: state.photo, items, space: state.space, dims: state.dims, loadImage })
     .then((url) => new Promise((res, rej) => { const im = new Image(); im.onload = () => res([url, im]); im.onerror = rej; im.src = url; }))
-    .then(([url, im]) => { job.status = 'ok'; job.url = url; job.img = im; })
-    .catch((e) => { job.status = 'error'; job.error = e.message || String(e); console.warn('IA:', e); })
-    .finally(() => { if (state.ai === job) { showFinal(); updateAIStage(); } });
+    .then(([url, im]) => { job.status = 'ok'; job.url = url; job.img = im; aiCache.set(key, job); addVersion(job); })
+    .catch((e) => { job.status = 'error'; job.error = aiErrorText(e); console.warn('IA:', e); })
+    .finally(() => {
+      if (state.ai === job) { showFinal(); updateAIStage(); }
+      if (document.body.dataset.step === '3') renderCompare();
+    });
   updateAIStage();
   return job;
+}
+function retryAI() {
+  if (!state.ai || state.ai.status !== 'error') return;
+  startAI(); showFinal();
+}
+
+/* ---------- versiones: cada foto creada se guarda para compararla ---------- */
+function addVersion(job) {
+  if (state.versions.some((v) => v.job === job)) return;
+  state.versions.push({ job, n: (state.versions.at(-1)?.n || 0) + 1 });
+  if (state.versions.length > 8) state.versions.shift();
+  renderVersions();
+}
+function restoreVersion(v) {
+  state.layers = v.job.layers.map((l) => ({ ...l }));
+  state.qty = { ...v.job.qty };
+  state.selected = null;
+  state.ai = v.job; state.view = 'ai';
+  renderLayers(); renderGrid(); updateRunning(); updateAIStage(); showFinal();
+  if (document.body.dataset.step === '3') renderSummary();
+}
+/** Total de una versión (materiales + instalación si está activada), con sus productos y cantidades. */
+function versionTotal(v) {
+  const keep = [state.layers, state.qty];
+  state.layers = v.job.layers; state.qty = v.job.qty;
+  try { return totals(lines()).total; } finally { [state.layers, state.qty] = keep; }
+}
+function versionNames(v) {
+  return v.job.layers.map((l) => niceName(l.product)).filter((x, i, a) => a.indexOf(x) === i);
+}
+function renderVersions() {
+  const box = $('#versions'), list = $('#vlist');
+  box.hidden = state.versions.length < 1 || !aiMode();
+  list.innerHTML = '';
+  state.versions.forEach((v) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'vthumb' + (state.ai === v.job ? ' on' : '');
+    b.title = versionNames(v).join(' + ');
+    b.innerHTML = `<img alt="" src="${v.job.url}"><span>Versión ${v.n}</span>`;
+    b.onclick = () => restoreVersion(v);
+    list.appendChild(b);
+  });
+}
+function renderCompare() {
+  const sec = $('#compareVersions'), grid = $('#cvGrid');
+  sec.hidden = state.versions.length < 2;
+  grid.innerHTML = '';
+  if (sec.hidden) return;
+  state.versions.forEach((v) => {
+    const on = state.ai === v.job;
+    const card = document.createElement('figure');
+    card.className = 'cv' + (on ? ' on' : '');
+    card.innerHTML = `<img alt="" src="${v.job.url}"><figcaption><b>Versión ${v.n}</b><ul></ul><div class="cv-total">${fmt.format(versionTotal(v))}</div></figcaption>`;
+    const ul = card.querySelector('ul');
+    versionNames(v).forEach((n) => { const li = document.createElement('li'); li.textContent = n; ul.appendChild(li); });
+    const btn = document.createElement('button');
+    btn.type = 'button'; btn.className = 'btn tiny' + (on ? ' primary' : '');
+    btn.textContent = on ? 'Es la que estás viendo' : 'Elegir esta';
+    btn.disabled = on;
+    btn.onclick = () => restoreVersion(v);
+    card.querySelector('figcaption').appendChild(btn);
+    grid.appendChild(card);
+  });
+}
+
+/* ---------- celular: vista mini de la foto mientras se recorre el catálogo ---------- */
+let stageVisible = true;
+function updateMini() {
+  const mini = $('#miniPreview');
+  if (!mini) return;
+  const show = document.body.dataset.step === '2' && window.innerWidth < 960 && !stageVisible && !!state.photo && state.layers.length > 0;
+  mini.hidden = !show;
+  if (!show) return;
+  const mc = $('#miniCanvas');
+  const w = 168, h = Math.max(60, Math.round(w * canvas.height / (canvas.width || 1)));
+  if (mc.height !== h) mc.height = h;
+  mc.getContext('2d').drawImage(canvas, 0, 0, w, h);
+  const ai = state.ai, cur = aiMode() && ai && ai.key === aiKey();
+  const busy = aiMode() && (!!(cur && ai.status === 'busy') || $('.canvas-wrap').classList.contains('busy'));
+  mini.classList.toggle('busy', busy);
+  mini.classList.toggle('err', !!(cur && ai.status === 'error'));
+  $('#miniLabel').textContent = busy ? 'Creando tu foto…' : cur && ai.status === 'error' ? 'No se pudo · reintentar' : cur && ai.status === 'ok' ? '✨ Lista · ver' : 'Ver mi foto';
 }
 
 let aiTimer = 0;
@@ -1079,6 +1278,7 @@ function scheduleAI() {
   if (!aiItems().length) { updateAIStage(); render(); return; }
   $('.canvas-wrap').classList.add('busy');
   setHint('Preparando tu vista…');
+  updateMini();
   aiTimer = setTimeout(startAI, 1200);
 }
 
@@ -1094,7 +1294,9 @@ function updateAIStage() {
     : 'Elige un piso o una pared y la IA lo pondrá en tu foto, con la perspectiva correcta.');
   else if (busy) setHint('Creando tu foto con IA… suele tardar entre 20 y 45 segundos.');
   else if (cur && ai.status === 'ok') setHint('✨ Listo. Toca otro producto para comparar o toca "Ver cotización".');
-  else if (cur && ai.status === 'error') setHint('No se pudo crear la foto con IA (' + ai.error + '). Toca el producto otra vez para reintentar.');
+  else if (cur && ai.status === 'error') setHint('No se pudo crear la foto. ' + ai.error);
+  $('#aiRetry').hidden = !(cur && ai.status === 'error');
+  renderVersions();
   render();
 }
 
@@ -1110,10 +1312,11 @@ function showFinal() {
   const active = !!(ai && window.AI && AI.enabled() && state.view !== 'off');
   $('#finalWrap').classList.toggle('busy', !!(active && ai.status === 'busy' && state.view === 'ai'));
   st.hidden = !active; tg.hidden = !(ai && ai.status === 'ok');
+  $('#aiRetry2').hidden = !(active && ai.status === 'error');
   if (!active) { $('#aiNote').hidden = true; return; }
   if (ai.status === 'busy') { st.className = 'seg-status busy'; st.textContent = 'Creando la foto con IA… suele tardar entre 20 y 45 segundos.'; }
   else if (ai.status === 'ok') { st.className = 'seg-status ok'; st.textContent = useAI ? '✨ Vista generada con IA (imagen ilustrativa).' : 'Estás viendo tu foto original.'; }
-  else { st.className = 'seg-status warn'; st.textContent = 'No se pudo crear la foto con IA (' + ai.error + ').'; }
+  else { st.className = 'seg-status warn'; st.textContent = 'No se pudo crear la foto. ' + ai.error; }
   tg.textContent = useAI ? 'Ver foto original' : 'Ver foto con IA ✨';
   $('#aiNote').hidden = false;
 }
@@ -1133,6 +1336,7 @@ function go(step) {
   }
   else if (state.marking) finishWithSuggested(); // si se va sin marcar, usamos el área aproximada en vez de perder el producto
   if (step === 3) renderSummary();
+  updateMini();
 }
 
 function readDims() {
@@ -1344,6 +1548,19 @@ function init() {
   $('#back2').onclick = () => go(2);
   $('#aiToggle').onclick = () => { state.view = state.view === 'ai' ? 'montaje' : 'ai'; showFinal(); };
   $('#wasteChk').onchange = renderSummaryTableOnly;
+  $('#installChk').onchange = renderSummaryTableOnly;
+  $('#aiRetry').onclick = retryAI;
+  $('#aiRetry2').onclick = retryAI;
+  $('#waBtn').onclick = openLeadForm;
+  $('#leadForm').onsubmit = sendLead;
+  $('#leadCancel').onclick = () => { $('#leadForm').hidden = true; };
+  $('#miniPreview').onclick = () => {
+    if (state.ai && state.ai.status === 'error' && state.ai.key === aiKey()) retryAI();
+    $('.canvas-wrap').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  };
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(([en]) => { stageVisible = en.isIntersecting; updateMini(); }, { threshold: 0.25 }).observe($('.canvas-wrap'));
+  }
   $('#printBtn').onclick = () => window.print();
   $('#downloadBtn').onclick = async () => {
     if (!state.finalImage) return;
