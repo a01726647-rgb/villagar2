@@ -10,7 +10,7 @@
   <link rel="preload" href="fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/cormorant-garamond-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='6' fill='%2314261d'/%3E%3Cpath d='M11 11l9 18 9-18' fill='none' stroke='%23fff' stroke-width='2.4'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="styles.css?v=19">
+  <link rel="stylesheet" href="styles.css?v=20">
 </head>
 <body data-step="1">
   <!-- Íconos -->
@@ -177,6 +177,14 @@
 
     <!-- PASO 2 -->
     <main id="step2" class="step container" hidden>
+      <div class="combo-cta" id="comboCta" hidden>
+        <div class="cta-icon"><svg class="ic"><use href="#i-spark"/></svg></div>
+        <div class="cta-copy">
+          <b>Combina tus productos GILSA</b>
+          <span>Te armamos 4 propuestas según los colores de tu foto —elegante, llamativa, en armonía y la de mejor precio— con <span class="cta-what">piso y pared</span>.</span>
+        </div>
+        <button class="btn cta-btn" id="comboCtaBtn" type="button">Ver combinaciones <svg class="ic"><use href="#i-arrow"/></svg></button>
+      </div>
       <div class="editor">
         <section class="stage card">
           <div class="stage-head">
@@ -237,9 +245,9 @@
       <section class="combos card" id="combos" hidden aria-labelledby="combosTitle">
         <div class="combos-head">
           <div>
-            <p class="eyebrow">Recomendaciones para tu baño</p>
+            <p class="eyebrow">Recomendaciones para tu espacio</p>
             <h3 id="combosTitle">Combina tus productos GILSA</h3>
-            <p class="muted">Analizamos los colores y la luz de tu foto y te proponemos combinaciones de lavabo, grifería, sanitario, regadera, mueble y accesorios que armonizan entre sí. Todo es del catálogo real de Gilsa, con su foto, SKU y precio, y cada propuesta se muestra integrada en tu baño.</p>
+            <p class="muted" id="combosLead"></p>
           </div>
           <button class="btn primary big" id="comboBtn" type="button"><svg class="ic"><use href="#i-spark"/></svg> Crear combinaciones</button>
         </div>
@@ -395,11 +403,11 @@
     </div>
   </footer>
 
-  <script src="config.js?v=19"></script>
-  <script src="ai.js?v=19"></script>
-  <script src="segment.js?v=19"></script>
-  <script src="app.js?v=19"></script>
-  <script src="combos.js?v=19"></script>
-  <script src="ui.js?v=19"></script>
+  <script src="config.js?v=20"></script>
+  <script src="ai.js?v=20"></script>
+  <script src="segment.js?v=20"></script>
+  <script src="app.js?v=20"></script>
+  <script src="combos.js?v=20"></script>
+  <script src="ui.js?v=20"></script>
 </body>
 </html>

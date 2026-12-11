@@ -543,3 +543,32 @@ body:not([data-step="1"]) .landing { display: none; }
   .cv figcaption { padding: .55rem .6rem .7rem; }
 }
 @media print { .install-row td { background: none; } }
+
+/* Botón grande de combinaciones (arriba del paso 2) */
+.combo-cta { display: flex; align-items: center; gap: 1rem; margin: 0 0 1.25rem; padding: 1rem 1.25rem; border-radius: var(--radius-lg);
+  background: linear-gradient(120deg, var(--accent-deep), var(--accent) 70%, #2f5a45); color: #fff; box-shadow: 0 14px 36px rgba(20,38,29,.25); }
+.combo-cta .cta-icon { flex: none; display: grid; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: rgba(255,255,255,.14); }
+.combo-cta .cta-icon .ic { width: 22px; height: 22px; }
+.combo-cta .cta-copy { display: flex; flex-direction: column; gap: .2rem; flex: 1; min-width: 0; }
+.combo-cta .cta-copy b { font: 500 1.35rem/1.15 var(--serif); letter-spacing: .01em; }
+.combo-cta .cta-copy > span { font-size: .86rem; opacity: .88; line-height: 1.45; }
+.combo-cta .cta-btn { flex: none; background: #fff; color: var(--accent-deep); border-color: #fff; font-weight: 600; }
+.combo-cta .cta-btn:hover { background: #f1f4f2; }
+.combo-tier { position: absolute; top: .75rem; right: .75rem; padding: .25rem .55rem; border-radius: 999px; background: rgba(255,255,255,.92); color: var(--accent-deep); font: 700 .75rem var(--sans); letter-spacing: .05em; }
+.combo-llamativa .combo-n { background: #8a2d2d; }
+.combo-precio .combo-n { background: var(--accent); }
+.combo-elegante .combo-n { background: #111; }
+.combo-armonia .combo-n { background: #6b5a3c; }
+.palette i { width: 26px; height: 26px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--line-2); margin-right: -6px; display: inline-block; }
+.combo-analysis { flex-direction: column; }
+.ca-text { display: flex; gap: .6rem; align-items: flex-start; }
+.ca-text .ic { flex: none; margin-top: .15rem; }
+.ca-pal { display: flex; flex-wrap: wrap; gap: .4rem; padding-left: 1.6rem; }
+.ca-pal span { display: inline-flex; align-items: center; gap: .35rem; padding: .2rem .6rem .2rem .25rem; border-radius: 999px; background: #fff; color: var(--ink-2); font-size: .74rem; }
+.ca-pal i { width: 16px; height: 16px; border-radius: 50%; border: 1px solid rgba(0,0,0,.15); }
+@media (max-width: 640px) {
+  .combo-cta { flex-wrap: wrap; padding: 1rem; gap: .75rem; }
+  .combo-cta .cta-copy b { font-size: 1.2rem; }
+  .combo-cta .cta-btn { width: 100%; }
+  .ca-pal { padding-left: 0; }
+}
