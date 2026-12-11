@@ -45,7 +45,8 @@ La imagen 1 es la foto real de ${SPACE[space] || 'un espacio'} de un cliente. Ed
 ${lines.join('\n')}
 
 Reglas:
-- Conserva exactamente el encuadre, la perspectiva, la cámara, los muebles, las personas, las ventanas, las puertas, el techo y la iluminación de la imagen 1. Cambia solo lo indicado.
+- Es una edición, no una foto nueva: mantén EXACTAMENTE el mismo encuadre y composición (sin zoom, sin recortar, sin mover ni girar la cámara); cada objeto debe quedar en la misma posición y tamaño que en la imagen 1.
+- Conserva la perspectiva, la cámara, los muebles, las personas, las ventanas, las puertas, el techo y la iluminación de la imagen 1. Cambia solo lo indicado.
 - Copia fielmente el color, el veteado, el acabado y el formato de cada producto de su foto de referencia.${medidas}
 - Las losetas siguen la perspectiva del piso o la pared, con juntas finas y alineadas; integra sombras y reflejos de forma realista.
 - Resultado fotorrealista, sin texto, sin marcas de agua y sin marcos.`;

@@ -245,7 +245,8 @@ async function applyProduct(p) {
       sortLayers(); render(); renderLayers(); renderGrid(); updateRunning();
       return;
     }
-    if (state.marking) cancelMarking();
+    // Si estaba marcando otra superficie, la dejamos con un área aproximada en vez de perderla.
+    if (state.marking) finishWithSuggested();
     let layer = state.selected && state.selected.kind === kind ? state.selected : state.layers.find((l) => l.kind === kind);
     if (layer) {
       layer.product = p; layer.tile = tile;
