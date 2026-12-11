@@ -192,24 +192,145 @@ function sizeText(p) {
   return /[a-z]/i.test(t.replace(/×/g, '')) ? t : t + ' cm';
 }
 
-function renderGrid() {
+/* ---------- filtros del catálogo (datos reales de los filtros de gilsa.com) ---------- */
+const FILTERS = [['tipo', 'Tipo de producto'], ['material', 'Material'], ['acabado', 'Acabado'], ['estilo', 'Estilo'], ['marca', 'Marca'], ['forma', 'Forma']];
+const SWATCH = {
+  blanco: '#ffffff', negro: '#151515', gris: '#8a8d8f', beige: '#dcc9a6', 'café': '#6b4a2f', cromo: 'linear-gradient(135deg,#fdfdfd,#9ba1a6 55%,#e9ecee)',
+  plata: 'linear-gradient(135deg,#f2f2f2,#b9bcbf)', niquel: 'linear-gradient(135deg,#ece8df,#a9a397)', oro: 'linear-gradient(135deg,#f3dc8a,#b8892b)',
+  'latón': 'linear-gradient(135deg,#e6d38a,#a8913a)', bronce: 'linear-gradient(135deg,#b78a5a,#6e4a2a)', cobre: 'linear-gradient(135deg,#e0a27a,#9a5530)',
+  'oro rosado': 'linear-gradient(135deg,#f1c9bd,#c2877a)', titanio: '#7d7c78', acero: 'linear-gradient(135deg,#e3e6e8,#8f969c)', antracita: '#383e42',
+  azul: '#3a6ea5', verde: '#4f7b5a', morado: '#6d4c8d', rojo: '#a83a32', naranja: '#e07b39', multicolor: 'conic-gradient(#d65,#ec4,#5b7,#48c,#a5c,#d65)',
+  bicolor: 'linear-gradient(90deg,#fff 50%,#222 50%)',
+};
+const emptyFilters = () => ({ colors: new Set(), tipo: '', material: '', acabado: '', estilo: '', marca: '', forma: '', min: '', max: '', sort: '' });
+state.filters = emptyFilters();
+let filterBase = '', filterOpts = '';
+
+/** Estilo sugerido por Villagar a partir del color y material reales del producto. */
+function estiloOf(p) {
+  const a = p.attrs || {}, c = (a.color || '').toLowerCase(), m = (a.material || '').toLowerCase();
+  if (/oro|lat[oó]n|bronce|cobre/.test(c)) return 'Lujo cálido';
+  if (/negro|antracita/.test(c)) return 'Moderno oscuro';
+  if (/cromo|plata|n[ií]quel|acero|titanio/.test(c)) return 'Contemporáneo';
+  if (/caf[eé]|beige/.test(c) || /madera|laminado/.test(m)) return 'Natural';
+  if (/blanco/.test(c)) return 'Clásico luminoso';
+  if (/gris/.test(c)) return 'Minimalista';
+  return c ? 'Colorido' : '';
+}
+const attrOf = (p, k) => (k === 'estilo' ? estiloOf(p) : (p.attrs && p.attrs[k]) || '');
+const unitPrice = (p) => { const m2 = pricePerM2(p); return m2 == null ? p.price : m2; };
+function activeFilters() {
+  const f = state.filters;
+  return f.colors.size + FILTERS.filter(([k]) => f[k]).length + (f.min !== '' ? 1 : 0) + (f.max !== '' ? 1 : 0);
+}
+function applyFilters(list) {
+  const f = state.filters;
+  let out = list.filter((p) => (!f.colors.size || f.colors.has(attrOf(p, 'color')))
+    && FILTERS.every(([k]) => !f[k] || attrOf(p, k) === f[k])
+    && (f.min === '' || unitPrice(p) >= +f.min) && (f.max === '' || unitPrice(p) <= +f.max));
+  if (f.sort === 'asc') out = out.slice().sort((a, b) => unitPrice(a) - unitPrice(b));
+  if (f.sort === 'desc') out = out.slice().sort((a, b) => unitPrice(b) - unitPrice(a));
+  return out;
+}
+function countBy(list, k) {
+  const m = new Map();
+  list.forEach((p) => { const v = attrOf(p, k); if (v) m.set(v, (m.get(v) || 0) + 1); });
+  return [...m.entries()].sort((a, b) => b[1] - a[1]);
+}
+/** Arma el panel de filtros con los valores que existen en la lista actual (nada inventado). */
+function renderFilters(list) {
+  const f = state.filters, box = $('#filters');
+  box.innerHTML = '';
+  const colors = countBy(list, 'color');
+  if (colors.length) {
+    const g = document.createElement('div'); g.className = 'fgroup';
+    g.innerHTML = '<span class="flabel">Color</span><div class="swatches"></div>';
+    colors.forEach(([v, n]) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'sw' + (f.colors.has(v) ? ' on' : '');
+      b.setAttribute('aria-pressed', f.colors.has(v));
+      b.innerHTML = `<i style="background:${SWATCH[v.toLowerCase()] || '#ccc'}"></i><span></span><small>${n}</small>`;
+      b.querySelector('span').textContent = v;
+      b.onclick = () => { f.colors.has(v) ? f.colors.delete(v) : f.colors.add(v); b.classList.toggle('on'); b.setAttribute('aria-pressed', f.colors.has(v)); renderGrid(); };
+      g.lastChild.appendChild(b);
+    });
+    box.appendChild(g);
+  }
+  const selects = document.createElement('div'); selects.className = 'fselects';
+  FILTERS.forEach(([k, label]) => {
+    const vals = countBy(list, k);
+    if (!vals.length || (vals.length === 1 && !f[k])) return;
+    const l = document.createElement('label'); l.className = 'fsel';
+    l.innerHTML = `<span class="flabel">${label}${k === 'estilo' ? ' <small>(sugerido)</small>' : ''}</span><select><option value="">Todos</option></select>`;
+    const sel = l.querySelector('select');
+    vals.forEach(([v, n]) => sel.add(new Option(`${v} (${n})`, v)));
+    sel.value = f[k];
+    sel.onchange = () => { f[k] = sel.value; renderGrid(); };
+    selects.appendChild(l);
+  });
+  const prices = list.map(unitPrice).filter((x) => x > 0);
+  if (prices.length) {
+    const lo = Math.floor(Math.min(...prices)), hi = Math.ceil(Math.max(...prices));
+    const l = document.createElement('div'); l.className = 'fsel fprice';
+    l.innerHTML = `<span class="flabel">Rango de precio <small>(MXN ${state.mode === 'objeto' ? 'por pieza' : 'por m²'})</small></span>
+      <div class="range2"><input type="number" inputmode="numeric" min="0" placeholder="Mín. ${fmtNum(lo, 0)}" aria-label="Precio mínimo"><span>–</span><input type="number" inputmode="numeric" min="0" placeholder="Máx. ${fmtNum(hi, 0)}" aria-label="Precio máximo"></div>`;
+    const [a, b] = l.querySelectorAll('input');
+    a.value = f.min; b.value = f.max;
+    a.oninput = () => { f.min = a.value; renderGrid(); };
+    b.oninput = () => { f.max = b.value; renderGrid(); };
+    selects.appendChild(l);
+  }
+  box.appendChild(selects);
+}
+function clearFilters() {
+  const sort = state.filters.sort;
+  state.filters = emptyFilters();
+  state.filters.sort = sort;
+  filterOpts = '';
+  renderGrid();
+}
+
+function baseList() {
   const q = $('#search').value.trim().toLowerCase();
   const allowed = new Set((q ? spaceCategories().filter((c) => c.kind === state.mode) : visibleCategories()).map((c) => c.key));
   let list = state.catalog.products.filter((p) => allowed.has(p.cat));
-  if (q) list = list.filter((p) => (p.name + ' ' + catOf(p).label).toLowerCase().includes(q));
+  if (q) list = list.filter((p) => (p.name + ' ' + catOf(p).label + ' ' + Object.values(p.attrs || {}).join(' ')).toLowerCase().includes(q));
   else list = list.filter((p) => p.cat === state.cat);
+  return list;
+}
+
+function renderGrid() {
+  const q = $('#search').value.trim().toLowerCase();
+  const base = baseList();
+  // Al cambiar de categoría o de sección los filtros empiezan limpios; al buscar se conservan.
+  const key = state.mode + '|' + (q ? '*' : state.cat);
+  if (key !== filterBase) { const sort = state.filters.sort; state.filters = emptyFilters(); state.filters.sort = sort; filterBase = key; filterOpts = ''; }
+  if (filterOpts !== key + '|' + q) { renderFilters(base); filterOpts = key + '|' + q; }
+  const list = applyFilters(base);
+  const n = activeFilters();
+  $('#filterCount').textContent = n ? n : '';
+  $('#clearFilters').hidden = !n;
+  $('#resultCount').textContent = `${list.length} ${list.length === 1 ? 'producto' : 'productos'}${n ? ' con estos filtros' : ''}`;
   const picked = new Set(state.layers.map((l) => l.product.id));
   const grid = $('#productGrid');
   grid.innerHTML = '';
-  if (!list.length) { grid.innerHTML = '<p class="muted">No encontramos productos con esa búsqueda.</p>'; return; }
+  if (!list.length) {
+    grid.innerHTML = '<div class="empty muted"><p>No encontramos productos con estos filtros.</p><button type="button" class="btn tiny">Limpiar filtros</button></div>';
+    grid.querySelector('button').onclick = clearFilters;
+    return;
+  }
   const frag = document.createDocumentFragment();
   list.forEach((p) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'prod' + (picked.has(p.id) ? ' picked' : '');
     b.title = p.name;
-    b.innerHTML = `<img loading="lazy" alt="" src="${p.img}"><div class="info"><div class="pname"></div>${sizeText(p) ? `<div class="psize">${sizeText(p)}</div>` : ''}${priceHTML(p)}</div>`;
+    const a = p.attrs || {};
+    const tags = [a.color, a.acabado].filter(Boolean).join(' · ');
+    const dot = a.color ? `<i class="dot" style="background:${SWATCH[a.color.toLowerCase()] || '#ccc'}"></i>` : '';
+    b.innerHTML = `<img loading="lazy" alt="" src="${p.img}"><div class="info"><div class="pname"></div>${tags ? `<div class="ptags">${dot}<span></span></div>` : ''}${sizeText(p) ? `<div class="psize">${sizeText(p)}</div>` : ''}${priceHTML(p)}</div>`;
     b.querySelector('.pname').textContent = p.name;
+    if (tags) b.querySelector('.ptags span').textContent = tags;
     b.onclick = () => applyProduct(p);
     frag.appendChild(b);
   });
@@ -1185,6 +1306,12 @@ function init() {
     if (!errs.length) go(2);
   };
   $('#search').oninput = renderGrid;
+  $('#filterToggle').onclick = () => {
+    const open = $('#filters').hidden;
+    $('#filters').hidden = !open; $('#filterToggle').setAttribute('aria-expanded', open);
+  };
+  $('#sortSel').onchange = (e) => { state.filters.sort = e.target.value; renderGrid(); };
+  $('#clearFilters').onclick = clearFilters;
   document.querySelectorAll('#modeTabs button').forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
   $('#markUndo').onclick = () => { if (state.marking) { state.marking.points.pop(); updateMarkingUI(); render(); } };
   $('#markSkip').onclick = finishWithSuggested;

@@ -5,7 +5,7 @@ Uso:  python3 scripts/build_catalog.py
 Lee las páginas de categoría (tienda Magento) y extrae nombre, precio, SKU,
 liga e imagen de cada producto. Los precios son de referencia.
 """
-import concurrent.futures, datetime, time, html, json, os, re, urllib.request
+import concurrent.futures, datetime, time, html, json, os, re, sys, urllib.parse, urllib.request
 
 BASE = "https://www.gilsa.com/"
 # clave, etiqueta, tipo (piso | muro | objeto), ruta en gilsa.com, espacios donde aplica
@@ -41,7 +41,6 @@ CATEGORIES = [
     ("griferia-tina", "Grifería para tina", "objeto", "productos-de-agua/griferia/tina", ["bano"]),
     ("tinas", "Tinas", "objeto", "productos-de-agua/spa/tinas", ["bano"]),
     ("accesorios-bano", "Accesorios de baño", "objeto", "productos-de-agua/accesorios/accesorios", ["bano"]),
-    ("complementos", "Complementos de grifería", "objeto", "productos-de-agua/griferia/complementos", ["bano"]),
 ]
 
 ITEM_RE = re.compile(r"<input type='hidden' id='hidden-(\d+)' value='(.*?)' class='enhance-data")
@@ -157,6 +156,108 @@ def list_items(path):
         n += 1
 
 
+FACETS = {"color": "color", "atr_marca": "marca", "atr_acabado": "acabado", "atr_forma": "forma"}
+SKIP_VALUES = {"no aplica", "no aplica "}
+
+
+def facet_values(page):
+    """Lee los filtros (Color, Marca, Acabado, Forma) que Gilsa muestra en la página de categoría."""
+    out = {}
+    for m in re.finditer(r'"(\w+)Filter":\s*(\{"component".*?\})\}\}\}', page, re.S):
+        name = m.group(1)
+        if name not in FACETS:
+            continue
+        try:
+            d = json.loads(m.group(2))
+        except ValueError:
+            continue
+        items = d.get("items", [])
+        if d.get("hasMoreItems") and d.get("ajaxLoadUrl"):
+            try:
+                items = json.loads(fetch(d["ajaxLoadUrl"]))
+            except Exception:
+                pass
+        out[name] = [i["label"] for i in items if i.get("label") and i["label"].strip().lower() not in SKIP_VALUES]
+    return out
+
+
+def subcategories(page, path):
+    """Subcategorías ("Categoría" en Gilsa) = tipo de producto (p. ej. Monomando lavabo)."""
+    i = page.find('filter-options-title">Categoría<')
+    if i < 0:
+        return []
+    block = page[i:i + 6000].split("filter-options-title", 2)[1]
+    subs = re.findall(r'<a href="(https://www\.gilsa\.com/%s/[^"?]+)\.html"[^>]*>\s*(.*?)\s*</a>' % re.escape(path), block, re.S)
+    return [(u[len(BASE):], text_of(t)) for u, t in subs]
+
+
+def ids_in(path, query=""):
+    ids, n = set(), 1
+    while True:
+        page = fetch(BASE + path + ".html?" + query + ("&" if query else "") + "p=%d" % n)
+        tot = re.search(r'toolbar-number">(\d+)', page)
+        total = int(tot.group(1)) if tot else 0
+        new = {m.group(1) for m in ITEM_RE.finditer(page)} - ids
+        ids |= new
+        if not new or len(ids) >= total or n > 60:
+            return ids
+        n += 1
+
+
+MATERIALS = [("vidrio", "Vidrio"), ("cristal", "Vidrio"), ("acero inox", "Acero inoxidable"), ("inoxidable", "Acero inoxidable"),
+             ("latón", "Latón"), ("laton", "Latón"), ("mármol", "Mármol"), ("marmol", "Mármol"), ("piedra", "Piedra"),
+             ("concreto", "Concreto"), ("cemento", "Concreto"), ("madera", "Madera"), ("mdf", "MDF"), ("resina", "Resina"),
+             ("solid surface", "Solid surface"), ("aluminio", "Aluminio"), ("cerámic", "Cerámica"), ("ceramic", "Cerámica"),
+             ("porcelana", "Porcelana"), ("metal", "Metal"), ("acero", "Acero")]
+CAT_MATERIAL = {"piso-porcelanico": "Porcelánico", "muro-porcelanico": "Porcelánico", "piso-ceramico": "Cerámico", "muro-ceramico": "Cerámico",
+                "piso-gres": "Gres", "muro-gres": "Gres", "vinilico-spc": "Vinílico SPC", "vinilico-pvc": "Vinílico PVC", "panel-wpc": "WPC",
+                "laminados": "Laminado", "madera-ingenieria": "Madera de ingeniería", "piedra-natural": "Piedra natural", "malla": "Mosaico",
+                "pavers": "Porcelánico", "deck": "Compuesto (WPC)"}
+
+
+def add_tags(products):
+    """Etiqueta cada producto con los filtros reales de Gilsa: color, marca, acabado, forma y tipo."""
+    by_cat = {}
+    for p in products:
+        by_cat.setdefault(p["cat"], []).append(p)
+    jobs = []
+    for key, label, kind, path, spaces in CATEGORIES:
+        if key not in by_cat:
+            continue
+        page = fetch(BASE + path + ".html")
+        for fname, values in facet_values(page).items():
+            for v in values:
+                jobs.append((key, FACETS[fname], v, path, "%s=%s" % (fname, urllib.parse.quote(v))))
+        for sub, name in subcategories(page, path):
+            jobs.append((key, "tipo", name, sub, ""))
+
+    def run(job):
+        key, attr, value, path, query = job
+        try:
+            return job, ids_in(path, query)
+        except Exception as e:
+            print("  sin filtro:", path, query, e)
+            return job, set()
+
+    with concurrent.futures.ThreadPoolExecutor(12) as ex:
+        for (key, attr, value, path, query), ids in ex.map(run, jobs):
+            for p in by_cat[key]:
+                if p["id"].split("-")[0] in ids:
+                    a = p.setdefault("attrs", {})
+                    if attr not in a:  # el primero gana (Gilsa ordena por número de productos)
+                        a[attr] = value.strip().capitalize() if value.isupper() else value.strip()
+    for p in products:
+        a = p.setdefault("attrs", {})
+        mat = CAT_MATERIAL.get(p["cat"])
+        if not mat:
+            low = p["name"].lower()
+            mat = next((m for k, m in MATERIALS if k in low), None)
+        if mat:
+            a["material"] = mat
+        if not a:
+            del p["attrs"]
+
+
 def main():
     products, cats, seen = [], [], set()
     for key, label, kind, path, spaces in CATEGORIES:
@@ -190,6 +291,7 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(8) as ex:
         list(ex.map(save_image, products))
     products = [p for p in products if p.get("img")]
+    add_tags(products)
     for p in products:
         p.pop("pid", None)
     out = {"source": BASE, "updated": datetime.date.today().isoformat(), "categories": cats, "products": products}
@@ -199,5 +301,21 @@ def main():
     print(f"{len(products)} productos -> {os.path.normpath(dest)}")
 
 
+def retag():
+    """Solo vuelve a leer los filtros de Gilsa sobre el catálogo ya descargado (más rápido)."""
+    dest = os.path.join(ROOT, "data", "catalog.json")
+    with open(dest, encoding="utf-8") as f:
+        out = json.load(f)
+    keys = {c[0] for c in CATEGORIES}
+    out["categories"] = [c for c in out["categories"] if c["key"] in keys]
+    out["products"] = [p for p in out["products"] if p["cat"] in keys]
+    for p in out["products"]:
+        p.pop("attrs", None)
+    add_tags(out["products"])
+    with open(dest, "w", encoding="utf-8") as f:
+        json.dump(out, f, ensure_ascii=False, indent=1)
+    print("%d productos etiquetados" % len(out["products"]))
+
+
 if __name__ == "__main__":
-    main()
+    retag() if "--tags" in sys.argv else main()

@@ -10,7 +10,7 @@
   <link rel="preload" href="fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/cormorant-garamond-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='6' fill='%2314261d'/%3E%3Cpath d='M11 11l9 18 9-18' fill='none' stroke='%23fff' stroke-width='2.4'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="styles.css?v=18">
+  <link rel="stylesheet" href="styles.css?v=19">
 </head>
 <body data-step="1">
   <!-- Íconos -->
@@ -28,6 +28,8 @@
     <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Zm6.5 11 .8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8.8-2.2Z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></symbol>
     <symbol id="i-receipt" viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Zm3 5h6m-6 4h6m-6 4h3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></symbol>
     <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 6v5c0 4.5 3 8.2 7 10 4-1.8 7-5.5 7-10V6l-7-3Zm-3 9 2.2 2.2L15.5 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+    <symbol id="i-filter" viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" fill="none"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 4 8 4-8 4-8-4 8-4Zm-8 8 8 4 8-4M4 16l8 4 8-4" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" fill="none"/></symbol>
     <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
     <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m4 7 8 6 8-6" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
     <symbol id="i-phone" viewBox="0 0 24 24"><path d="M6.5 3.5h3l1.5 4-2 1.2a11 11 0 0 0 6.3 6.3l1.2-2 4 1.5v3a1.5 1.5 0 0 1-1.6 1.5A16 16 0 0 1 5 5.1 1.5 1.5 0 0 1 6.5 3.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
@@ -208,13 +210,43 @@
               <button type="button" data-mode="objeto" aria-pressed="false"><b>Baño</b><small>Lavabos, sanitarios, muebles, grifería</small></button>
             </div>
             <input type="search" id="search" placeholder="Buscar por acabado o color (mármol, madera, gris…)">
+            <div class="filterbar">
+              <button class="btn tiny ftoggle" id="filterToggle" type="button" aria-expanded="false" aria-controls="filters"><svg class="ic"><use href="#i-filter"/></svg> Filtros <span class="fcount" id="filterCount"></span></button>
+              <select id="sortSel" aria-label="Ordenar">
+                <option value="">Ordenar: recomendados</option>
+                <option value="asc">Precio: menor a mayor</option>
+                <option value="desc">Precio: mayor a menor</option>
+              </select>
+              <button class="linkbtn" id="clearFilters" type="button" hidden>Limpiar filtros</button>
+            </div>
+            <div class="filters" id="filters" hidden></div>
             <label class="small muted check"><input type="checkbox" id="allCats"> Mostrar todas las categorías</label>
           </div>
           <div class="tabs" id="catTabs"></div>
+          <p class="result-count muted small" id="resultCount"></p>
           <div class="grid" id="productGrid"></div>
           <p class="muted small source" id="catalogSource"></p>
         </aside>
       </div>
+
+      <section class="combos card" id="combos" hidden aria-labelledby="combosTitle">
+        <div class="combos-head">
+          <div>
+            <p class="eyebrow">Recomendaciones para tu baño</p>
+            <h3 id="combosTitle">Combina tus productos GILSA</h3>
+            <p class="muted">Analizamos los colores y la luz de tu foto y te proponemos combinaciones de lavabo, grifería, sanitario, regadera, mueble y accesorios que armonizan entre sí. Todo es del catálogo real de Gilsa, con su foto, SKU y precio, y cada propuesta se muestra integrada en tu baño.</p>
+          </div>
+          <button class="btn primary big" id="comboBtn" type="button"><svg class="ic"><use href="#i-spark"/></svg> Crear combinaciones</button>
+        </div>
+        <p class="combo-analysis" id="comboAnalysis" hidden></p>
+        <div class="combo-grid" id="comboGrid"></div>
+        <div class="combo-compare" id="comboCompare" hidden></div>
+      </section>
+      <dialog class="combo-dialog" id="comboDialog">
+        <div class="cd-head"><h4></h4><button class="btn tiny close" type="button" aria-label="Cerrar">✕</button></div>
+        <div class="cd-imgs"><figure><img alt="Propuesta integrada en tu baño"><figcaption>Con la combinación</figcaption></figure><figure><img class="orig" alt="Foto original"><figcaption>Foto original</figcaption></figure></div>
+      </dialog>
+
       <footer class="bottombar">
         <button class="btn" id="back1" type="button"><svg class="ic"><use href="#i-back"/></svg> <span>Cambiar foto o medidas</span></button>
         <div class="running" id="runningTotal"></div>
@@ -331,10 +363,11 @@
     </div>
   </footer>
 
-  <script src="config.js?v=18"></script>
-  <script src="ai.js?v=18"></script>
-  <script src="segment.js?v=18"></script>
-  <script src="app.js?v=18"></script>
-  <script src="ui.js?v=18"></script>
+  <script src="config.js?v=19"></script>
+  <script src="ai.js?v=19"></script>
+  <script src="segment.js?v=19"></script>
+  <script src="app.js?v=19"></script>
+  <script src="combos.js?v=19"></script>
+  <script src="ui.js?v=19"></script>
 </body>
 </html>

@@ -29,7 +29,7 @@
   // Dónde y cómo va cada producto de baño (por categoría del catálogo).
   const OBJ_NAME = { lavabos: 'lavabo', sanitarios: 'sanitario', asientos: 'asiento de sanitario', 'muebles-bano': 'mueble de baño', botiquines: 'botiquín', espejos: 'espejo', 'griferia-lavabo': 'llave de lavabo', 'griferia-regadera': 'regadera', 'griferia-tina': 'grifería de tina', tinas: 'tina', 'accesorios-bano': 'accesorio de baño', complementos: 'complemento de grifería' };
   const OBJ = {
-    lavabos: 'Si ya hay un lavabo, sustitúyelo por este en el mismo lugar; si no, ponlo contra una pared, a 80–85 cm del piso.',
+    lavabos: 'Si ya hay un lavabo, sustitúyelo por este en el mismo lugar (si es de sobreponer, va apoyado sobre la cubierta del mueble existente); si no, ponlo contra una pared, a 80–85 cm del piso.',
     sanitarios: 'Si ya hay un sanitario (WC), sustitúyelo por este en el mismo lugar; si no, ponlo en el piso, pegado a una pared.',
     asientos: 'Cambia el asiento y la tapa del sanitario existente por este.',
     'muebles-bano': 'Si ya hay un mueble o lavabo, sustitúyelo por este en el mismo lugar; si no, ponlo contra una pared, apoyado o flotado según su diseño.',
