@@ -1,7 +1,6 @@
-/* Vista generada con IA (Nano Banana / Gemini) a través de un Worker que guarda la clave.
- * La app arma la petición de Gemini (foto + fotos de productos + instrucción); el Worker solo le agrega la clave. */
+/* Vista generada con IA (OpenAI GPT Image) a través de un Worker que guarda la clave.
+ * La app arma la petición (foto + fotos de productos + instrucción); el Worker solo le agrega la clave. */
 (function () {
-  const RATIOS = ['1:1', '3:4', '4:3', '2:3', '3:2', '4:5', '5:4', '9:16', '16:9', '21:9'];
 
   function endpoint() {
     const c = window.VILLAGAR_CONFIG || {};
@@ -23,11 +22,6 @@
     return c.toDataURL('image/jpeg', quality || 0.88).split(',')[1];
   }
 
-  function nearestRatio(w, h) {
-    const r = w / h;
-    const dist = (s) => { const [x, y] = s.split(':').map(Number); return Math.abs(Math.log(r / (x / y))); };
-    return RATIOS.reduce((a, b) => (dist(b) < dist(a) ? b : a));
-  }
 
   const fmtTile = (t) => (Array.isArray(t) ? t.map((x) => String(+x)).join(' × ') : String(t));
   const SPACE = { bano: 'un baño', cocina: 'una cocina', sala: 'una sala / comedor', recamara: 'una recámara', exterior: 'una terraza / exterior' };
@@ -57,34 +51,45 @@ Reglas:
 - Resultado fotorrealista, sin texto, sin marcas de agua y sin marcos.`;
   }
 
+  function toBlob(img, max, quality) {
+    const b64 = toBase64(img, max, quality);
+    const bin = atob(b64); const arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return new Blob([arr], { type: 'image/jpeg' });
+  }
+
+  /** Tamaño de salida para gpt-image-2: misma proporción que la foto, lado mayor 1536, múltiplos de 16, entre 1:3 y 3:1. */
+  function outSize(w, h) {
+    let r = Math.min(3, Math.max(1 / 3, w / h));
+    const W = r >= 1 ? 1536 : 1536 * r, H = r >= 1 ? 1536 / r : 1536;
+    const q = (x) => Math.max(256, Math.round(x / 16) * 16);
+    return q(W) + 'x' + q(H);
+  }
+
+  // Edición con OpenAI (GPT Image): la foto del cliente va primero y luego las fotos de los productos.
   async function generate({ photo, items, space, dims, loadImage }) {
     const url = endpoint();
     if (!url) throw new Error('IA no configurada');
-    const parts = [{ text: buildPrompt(items, space, dims) }, { inline_data: { mime_type: 'image/jpeg', data: toBase64(photo, 1536) } }];
-    for (const it of items) {
+    const fd = new FormData();
+    fd.append('model', (window.VILLAGAR_CONFIG || {}).aiModel || 'gpt-image-2');
+    fd.append('prompt', buildPrompt(items, space, dims));
+    fd.append('image[]', toBlob(photo, 1536), 'espacio.jpg');
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
       const img = it.img || await loadImage(it.product.img);
-      parts.push({ inline_data: { mime_type: 'image/jpeg', data: toBase64(img, 640, 0.85) } });
+      fd.append('image[]', toBlob(img, 768, 0.85), `producto-${i + 1}.jpg`);
     }
     const { w, h } = sizeOf(photo);
-    const body = {
-      contents: [{ role: 'user', parts }],
-      generationConfig: { responseModalities: ['TEXT', 'IMAGE'], imageConfig: { aspectRatio: nearestRatio(w, h) } },
-    };
-    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    fd.append('size', outSize(w, h));
+    fd.append('quality', (window.VILLAGAR_CONFIG || {}).aiQuality || 'medium');
+    fd.append('output_format', 'jpeg');
+    const r = await fetch(url, { method: 'POST', body: fd });
     let data = null;
     try { data = await r.json(); } catch { /* sin JSON */ }
-    if (!r.ok) {
-      const msg = (data && data.error && data.error.message) || `El servicio respondió ${r.status}`;
-      throw new Error(msg);
-    }
-    const cand = data && data.candidates && data.candidates[0];
-    const out = cand && cand.content && (cand.content.parts || []).find((p) => p.inlineData || p.inline_data);
-    if (!out) {
-      const why = (cand && cand.finishReason) || (data && data.promptFeedback && data.promptFeedback.blockReason) || 'sin imagen';
-      throw new Error('La IA no devolvió imagen (' + why + ')');
-    }
-    const d = out.inlineData || out.inline_data;
-    return `data:${d.mimeType || d.mime_type || 'image/png'};base64,${d.data}`;
+    if (!r.ok) throw new Error((data && data.error && data.error.message) || `El servicio respondió ${r.status}`);
+    const b64 = data && data.data && data.data[0] && data.data[0].b64_json;
+    if (!b64) throw new Error('La IA no devolvió imagen');
+    return 'data:image/jpeg;base64,' + b64;
   }
 
   window.AI = { enabled: () => !!endpoint(), generate, buildPrompt };
