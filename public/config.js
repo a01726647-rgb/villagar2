@@ -4,7 +4,7 @@
 window.VILLAGAR_CONFIG = {
   aiEndpoint: 'https://villagar-ai.a01726647.workers.dev',
   aiModel: 'gpt-image-2',   // modelo de OpenAI para editar la foto
-  aiQuality: 'medium',      // low (más barato) | medium | high (mejor y más caro)
+  aiQuality: 'low',         // low (más barato) | medium | high (mejor y más caro)
 
   // Datos de contacto que aparecen en el pie de página. Los campos vacíos no se muestran.
   company: {

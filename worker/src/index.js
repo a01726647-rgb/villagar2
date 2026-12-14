@@ -1,7 +1,7 @@
 // Worker de Cloudflare: recibe la foto y los productos desde la app y se los manda a OpenAI
 // (edición de imágenes) agregando la clave secreta OPENAI_API_KEY. No guarda fotos ni registros.
 const DEFAULT_MODEL = 'gpt-image-2';
-const DEFAULT_QUALITY = 'medium'; // low | medium | high
+const DEFAULT_QUALITY = 'low'; // low | medium | high
 const DEFAULT_ORIGINS = 'https://a01726647-rgb.github.io,http://localhost:3000';
 const MAX_IMAGES = 9;
 

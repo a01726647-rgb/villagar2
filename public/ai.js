@@ -89,10 +89,10 @@ Reglas (muy importante):
     return new Blob([arr], { type: 'image/jpeg' });
   }
 
-  /** Tamaño de salida para gpt-image-2: misma proporción que la foto, lado mayor 1536, múltiplos de 16, entre 1:3 y 3:1. */
+  /** Tamaño de salida para gpt-image-2: misma proporción que la foto, lado mayor 1024 (más barato), múltiplos de 16, entre 1:3 y 3:1. */
   function outSize(w, h) {
     let r = Math.min(3, Math.max(1 / 3, w / h));
-    const W = r >= 1 ? 1536 : 1536 * r, H = r >= 1 ? 1536 / r : 1536;
+    const W = r >= 1 ? 1024 : 1024 * r, H = r >= 1 ? 1024 / r : 1024;
     const q = (x) => Math.max(256, Math.round(x / 16) * 16);
     return q(W) + 'x' + q(H);
   }
