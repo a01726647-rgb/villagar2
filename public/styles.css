@@ -427,3 +427,10 @@ body:not([data-step="1"]) .landing { display: none; }
 .room-detect.busy { color: var(--muted); }
 .room-type { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin-top: .7rem; font-size: .88rem; color: var(--ink-2); }
 .room-type select { min-height: 42px; padding: .4rem .7rem; border: 1px solid var(--line-2); border-radius: var(--radius); background: #fff; font: 500 .88rem var(--sans); color: var(--ink); cursor: pointer; flex: 1; min-width: 12rem; }
+
+/* ---------- antes y después del cliente (paso 2 y cotización) ---------- */
+.ba-wrap { margin: 1.2rem 0 .4rem; }
+.ba-wrap h4 { margin: 0 0 .6rem; }
+.compare.ba { box-shadow: var(--shadow); }
+.compare.ba > img, .compare.ba .compare-before img { object-fit: contain; background: #151716; }
+@media print { .ba-wrap { display: none !important; } }

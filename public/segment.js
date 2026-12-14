@@ -38,8 +38,18 @@ const SEG = (() => {
     return sessionP;
   }
 
-  /** Clase (0..149) de cada celda de una rejilla de 128×128 sobre la foto. */
-  async function classify(src) {
+  /** Clase (0..149) de cada celda de una rejilla de 128×128 sobre la foto.
+   * Se guarda por foto: detectar el tipo de espacio y buscar piso/paredes usan el mismo análisis. */
+  const memo = new WeakMap();
+  function classify(src) {
+    if (!memo.has(src)) {
+      const p = classifyNow(src);
+      p.catch(() => memo.delete(src));
+      memo.set(src, p);
+    }
+    return memo.get(src);
+  }
+  async function classifyNow(src) {
     const c = document.createElement('canvas');
     c.width = SIZE; c.height = SIZE;
     const g = c.getContext('2d', { willReadFrequently: true });
@@ -188,7 +198,32 @@ const SEG = (() => {
     return regions.sort((a, b) => b.widthFrac - a.widthFrac);
   }
 
-  /** Analiza la foto. Devuelve { piso: [zonas], muro: [zonas], floorTop, wallBox }. */
+  // Muebles de baño que el modelo reconoce (clases de ADE20K): sirven para poner el producto nuevo
+  // justo donde está el actual (un sanitario nuevo va donde está el sanitario de la foto).
+  const FIXTURES = { toilet: [65], sink: [47], mirror: [27], cabinet: [10, 44], bathtub: [37], shower: [145] };
+
+  /** Caja (0..1) del objeto más grande de cada tipo, con su máscara. */
+  function fixtures(seg) {
+    const out = {};
+    for (const [name, classes] of Object.entries(FIXTURES)) {
+      let best = null;
+      for (const cls of classes) for (const pix of components(seg, cls, 0.002)) if (!best || pix.length > best.length) best = pix;
+      if (!best) continue;
+      let x0 = seg.w, y0 = seg.h, x1 = 0, y1 = 0;
+      for (const p of best) { const x = p % seg.w, y = (p / seg.w) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      out[name] = { x: x0 / seg.w, y: y0 / seg.h, w: (x1 + 1 - x0) / seg.w, h: (y1 + 1 - y0) / seg.h, frac: best.length / seg.lab.length };
+    }
+    return out;
+  }
+
+  /** Línea donde la pared toca el piso, por columna (0..1), para apoyar muebles y estimar la escala. */
+  function floorLine(seg) {
+    const { w, h, lab } = seg, ys = new Array(w).fill(null);
+    for (let x = 0; x < w; x++) for (let y = 1; y < h; y++) if (lab[y * w + x] === FLOOR && lab[(y - 1) * w + x] !== FLOOR) { ys[x] = y / h; break; }
+    return ys;
+  }
+
+  /** Analiza la foto. Devuelve { piso: [zonas], muro: [zonas], objetos, lineaPiso, coverage }. */
   async function analyze(src) {
     const seg = await classify(src);
     const floorComps = components(seg, FLOOR, 0.01);
@@ -198,6 +233,8 @@ const SEG = (() => {
     return {
       piso: floor ? [floor] : [],
       muro: walls,
+      objetos: fixtures(seg),
+      lineaPiso: floorLine(seg),
       coverage: { piso: count(FLOOR) / seg.lab.length, muro: count(WALL) / seg.lab.length, techo: count(CEILING) / seg.lab.length },
     };
   }

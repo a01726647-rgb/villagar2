@@ -144,7 +144,7 @@ const KIND_LABEL = { piso: 'Piso', muro: 'Pared' };
 /** Con IA configurada, la vista la hace la IA: sin manchas, sin marcar esquinas. */
 const aiMode = () => !!(window.AI && AI.enabled());
 // La detección automática por zonas dejaba manchas en fotos reales: sin IA se marcan las 4 esquinas a mano.
-const USE_AUTO_SEG = false;
+const USE_AUTO_SEG = true; // vista rápida realista (realism.js): orillas afinadas a la foto
 
 function renderModes() {
   const bath = state.space === 'bano';
@@ -417,16 +417,21 @@ async function applyProduct(p) {
   if (kind === 'objeto' && aiMode()) {
     // La IA coloca el producto: uno por categoría (otro lavabo sustituye al anterior para comparar).
     let layer = state.layers.find((l) => l.type === 'objeto' && l.product.cat === p.cat);
-    if (layer) layer.product = p;
+    const cut = typeof REAL !== 'undefined' ? REAL.cutout(img, { convex: /espejos|botiquines/.test(p.cat) }) : trimWhite(img, true);
+    if (layer) Object.assign(layer, { product: p, src: img, img: cut, _lit: null });
     else {
-      layer = { id: layerSeq++, type: 'objeto', product: p, src: img, img, x: 0.5, y: 0.62, w: defaultObjectWidth(p) };
+      layer = { id: layerSeq++, type: 'objeto', product: p, src: img, img: cut, x: 0.5, y: 0.62, w: defaultObjectWidth(p) };
       state.layers.push(layer);
     }
+    // Vista rápida (sin IA) mientras la IA trabaja, o si la IA no está disponible.
+    if (state.segP) await state.segP.catch(() => null);
+    placeObject(layer);
     state.selected = layer;
     sortLayers(); renderLayers(); renderGrid(); updateRunning();
     scheduleAI();
+    render();
   } else if (kind === 'objeto') {
-    const cut = trimWhite(img, true);
+    const cut = typeof REAL !== 'undefined' ? REAL.cutout(img, { convex: /espejos|botiquines/.test(p.cat) }) : trimWhite(img, true);
     const sel = state.selected;
     // Si hay un objeto seleccionado de la misma categoría, lo reemplazamos (para comparar opciones).
     if (sel && sel.type === 'objeto' && sel.product.cat === p.cat) {
@@ -440,14 +445,21 @@ async function applyProduct(p) {
     setHint('Arrastra el producto para moverlo. Usa el control de tamaño o el punto de la esquina para escalarlo.');
   } else if (aiMode()) {
     let layer = state.layers.find((l) => l.type === 'superficie' && l.kind === kind);
-    if (layer) layer.product = p;
+    const tile = trimWhite(img, false);
+    if (layer) Object.assign(layer, { product: p, tile });
     else {
-      layer = { id: layerSeq++, type: 'superficie', kind, product: p, tile: null, quad: defaultQuad(kind), regions: null, scale: 1 };
+      layer = { id: layerSeq++, type: 'superficie', kind, product: p, tile, quad: defaultQuad(kind), regions: null, scale: 1 };
       state.layers.push(layer);
     }
     state.selected = layer;
     sortLayers(); renderLayers(); renderGrid(); updateRunning();
     scheduleAI();
+    // Vista rápida: si el análisis encontró el piso o las paredes, el material se ve al instante.
+    if (!layer.regions && state.segP) {
+      const seg = await state.segP.catch(() => null);
+      if (seg && seg[kind] && seg[kind].length) layer.regions = seg[kind];
+    }
+    render();
     return;
   } else {
     const tile = trimWhite(img, false);
@@ -558,23 +570,111 @@ function cancelMarking() {
 }
 
 /** Coloca un producto nuevo donde tendría sentido: espejos y accesorios en la pared, muebles sobre el piso. */
-function placeObject(layer) {
-  const seg = state.seg;
-  if (!seg || !canvas.width) return;
-  const onWall = ['espejos', 'accesorios-bano', 'griferia-regadera', 'paneles-acusticos'].includes(layer.product.cat);
-  const others = state.layers.filter((l) => l.type === 'objeto').length;
-  const hN = layer.w * canvas.width * (layer.img.height / layer.img.width) / canvas.height;
-  const wall = seg.muro[0], floor = seg.piso[0];
-  if (onWall && wall) {
-    const q = wall.quad, top = (q[0][1] + q[1][1]) / 2, bottom = (q[2][1] + q[3][1]) / 2;
-    layer.x = Math.min(0.85, Math.max(0.15, (q[0][0] + q[1][0]) / 2 + (others % 3 - 1) * 0.18));
-    layer.y = Math.max(hN / 2, Math.max(0, top) + (Math.min(1, bottom) - Math.max(0, top)) * 0.32);
-  } else if (floor) {
-    const q = floor.quad, far = Math.max(0, q[0][1]);
-    const base = far + (1 - far) * 0.22; // apoyado un poco delante de la pared del fondo
-    layer.x = Math.min(0.85, Math.max(0.15, 0.5 + (others % 3 - 1) * 0.25));
-    layer.y = Math.min(1 - hN / 2, base - hN / 2);
+/**
+ * Medida real típica (m) y dónde va cada producto de baño.
+ * fix: objeto de la foto que se reemplaza (si el modelo lo encuentra); wall: va colgado en la pared.
+ */
+const OBJ_SPEC = {
+  sanitarios: { h: 0.78, fix: 'toilet' }, asientos: { w: 0.38, fix: 'toilet' },
+  lavabos: { w: 0.5, fix: 'sink', wall: false, counter: true }, 'muebles-bano': { w: 0.7, fix: 'cabinet' },
+  espejos: { h: 0.8, fix: 'mirror', wall: true, center: 1.55 }, botiquines: { h: 0.65, fix: 'mirror', wall: true, center: 1.55 },
+  'griferia-lavabo': { h: 0.22, fix: 'sink', counter: true }, 'griferia-regadera': { h: 0.35, wall: true, center: 1.25 },
+  'griferia-tina': { h: 0.22, wall: true, center: 0.75 }, tinas: { w: 1.6, fix: 'bathtub' },
+  'accesorios-bano': { w: 0.45, wall: true, center: 1.1 }, 'paneles-acusticos': { h: 0.6, wall: true, center: 1.4 },
+};
+/** Ancho real si el nombre lo dice ("Vanity Olmo 60 cm", 'Toallero 18"'). */
+function realWidthFromName(p) {
+  const n = p.name || '';
+  const cm = /(\d{2,3})\s*cm\b/i.exec(n); if (cm && +cm[1] >= 20 && +cm[1] <= 200) return +cm[1] / 100;
+  const inch = /(\d{1,2})\s*(?:"|”|pulg)/i.exec(n); if (inch) return +inch[1] * 0.0254;
+  return null;
+}
+/** Píxeles (normalizados al alto de la foto) por metro, a la altura del piso del fondo. */
+function pxPerMeterAt(x) {
+  const seg = state.seg, wall = seg && seg.muro && seg.muro[0];
+  if (!wall) return 0.55 / Math.max(2, state.dims.h || 2.4); // la pared ocupa ~55 % del alto
+  const q = wall.quad, t = (x - q[0][0]) / Math.max(1e-3, q[1][0] - q[0][0]);
+  const top = q[0][1] + (q[1][1] - q[0][1]) * t, bot = q[3][1] + (q[2][1] - q[3][1]) * t;
+  return Math.max(0.05, bot - top) / Math.max(2, state.dims.h || 2.4);
+}
+/** Dónde está el piso (orilla con la pared) en una columna x. */
+function floorYAt(x) {
+  const ys = state.seg && state.seg.lineaPiso;
+  if (ys && ys.length) {
+    const i = Math.round(x * (ys.length - 1));
+    for (let d = 0; d < ys.length; d++) { const a = ys[i - d], b = ys[i + d]; if (a != null) return a; if (b != null) return b; }
   }
+  const f = state.seg && state.seg.piso && state.seg.piso[0];
+  return f ? Math.max(0.45, f.quad[0][1]) : 0.72;
+}
+
+/**
+ * Coloca un producto de baño de forma creíble:
+ *  1. Si en la foto ya hay uno igual (sanitario, lavabo, espejo, mueble, tina), el nuevo va en su lugar y a su tamaño.
+ *  2. Si no, va donde se instala normalmente y a su medida real (con la altura del cuarto como referencia):
+ *     los de piso apoyados donde el piso toca la pared; los de pared colgados a la altura de uso.
+ */
+function placeObject(layer) {
+  if (!canvas.width) return;
+  const p = layer.product, spec = OBJ_SPEC[p.cat] || { h: 0.5 };
+  const aspect = layer.img.height / layer.img.width; // alto / ancho del producto
+  const AR = canvas.width / canvas.height;
+  const others = state.layers.filter((l) => l.type === 'objeto' && l !== layer).length;
+  const fx = state.seg && state.seg.objetos && spec.fix && state.seg.objetos[spec.fix];
+  const realW = realWidthFromName(p);
+  // Ancho normalizado (al ancho de la foto) a partir de una medida real.
+  const widthFor = (x, wm, hm) => {
+    const ppm = pxPerMeterAt(x); // alto normalizado por metro
+    const hN = hm ? hm * ppm : (wm * ppm) * aspect;
+    return (hN / aspect) / AR;
+  };
+  let x = 0.5 + ((others % 3) - 1) * 0.22, wN, bottom, cy;
+  const sink = state.seg && state.seg.objetos && state.seg.objetos.sink;
+  const vanity = state.layers.find((o) => o !== layer && o.type === 'objeto' && o.product.cat === 'muebles-bano');
+  if ((p.cat === 'lavabos' || p.cat === 'griferia-lavabo') && vanity) {
+    // Sobre el mueble nuevo: el lavabo se asienta en la cubierta y la llave va detrás del lavabo.
+    const vr = objectRect(vanity), top = vr.y / canvas.height;
+    wN = p.cat === 'lavabos' ? Math.min(vanity.w * 0.75, widthFor(vanity.x, realW || spec.w)) : Math.min(0.1, vanity.w * 0.22);
+    layer.w = wN; layer.x = vanity.x;
+    const hN = wN * AR * aspect;
+    layer.y = top + (p.cat === 'lavabos' ? 0.012 : -0.005) - hN / 2;
+    layer.onWall = false;
+    return;
+  }
+  if (spec.wall && (p.cat === 'espejos' || p.cat === 'botiquines')) {
+    // Espejo o botiquín: arriba del lavabo (si se ve), a su medida real, centrado a 1.55 m del piso.
+    const vx = vanity ? vanity.x : sink ? sink.x + sink.w / 2 : fx && fx.frac > 0.02 ? fx.x + fx.w / 2 : x;
+    wN = widthFor(vx, realW || null, realW ? null : spec.h);
+    cy = floorYAt(vx) - spec.center * pxPerMeterAt(vx);
+    x = vx;
+  } else if (p.cat === 'lavabos' && sink && sink.w > 0.02) {
+    // Lavabo sobre la cubierta que ya existe.
+    x = sink.x + sink.w / 2;
+    wN = Math.min(sink.w * 0.7, widthFor(x, realW || spec.w) * 1.3);
+    bottom = sink.y + sink.h * 0.3;
+  } else if (fx && fx.w > 0.02 && fx.h > 0.02) {
+    x = fx.x + fx.w / 2;
+    if (spec.counter && p.cat === 'griferia-lavabo') { wN = Math.min(0.12, fx.w * 0.25); bottom = fx.y + fx.h * 0.25; }
+    else if (spec.w || p.cat === 'lavabos') wN = fx.w * (p.cat === 'lavabos' ? 0.85 : 1);
+    else wN = Math.max((fx.h * (canvas.height / canvas.width)) / aspect, fx.w * 0.95); // tapa al que está
+    if (spec.wall) cy = fx.y + fx.h / 2; else if (bottom == null) bottom = p.cat === 'lavabos' ? fx.y + fx.h * 0.55 : fx.y + fx.h;
+    // Si lo detectado es muy distinto de la medida real (detección dudosa), usar la medida real.
+    const est = widthFor(x, realW || spec.w, realW ? null : spec.h);
+    if (!(wN > est * 0.45 && wN < est * 2.2)) wN = est;
+    else if (!spec.wall) wN = Math.max(wN, est * 0.95); // lo detectado suele estar tapado en parte: no quedar más chico
+  } else {
+    wN = widthFor(x, realW || spec.w, realW ? null : spec.h);
+    const fy = floorYAt(x);
+    if (spec.wall) cy = fy - (spec.center || 1.4) * pxPerMeterAt(x);
+    else bottom = fy + 0.02;
+  }
+  wN = Math.min(0.9, Math.max(0.03, wN));
+  layer.w = wN;
+  layer.x = Math.min(1 - wN / 2, Math.max(wN / 2, x));
+  const hN = wN * AR * aspect;
+  layer.y = cy != null ? cy : bottom - hN / 2;
+  layer.y = Math.min(1 - hN / 2 + 0.02, Math.max(hN / 2 - 0.02, layer.y));
+  layer.onWall = !!spec.wall;
 }
 
 function defaultObjectWidth(p) {
@@ -674,20 +774,23 @@ function render(opts = {}) {
   if (aiMode()) {
     const ai = state.ai;
     const img = ai && ai.status === 'ok' && ai.key === aiKey() && ai.img;
-    ctx.drawImage((!opts.original && img) || state.photo, 0, 0, W, H);
-    if (!opts.original) updateMini();
-    return;
+    if (img && !opts.original && !opts.montage) {
+      ctx.drawImage(img, 0, 0, W, H);
+      if (!opts.clean) { updateMini(); if (!opts.noBA) updateBeforeAfter(); }
+      return;
+    }
+    if (opts.original) { ctx.drawImage(state.photo, 0, 0, W, H); return; }
   }
   ctx.drawImage(state.photo, 0, 0, W, H);
   const m = state.marking;
   for (const l of state.layers) {
     if (m && m.layer === l) continue; // se dibuja cuando termine de marcar
-    if (l.type === 'superficie') drawSurface(l);
-    else drawObject(l);
+    if (l.type === 'superficie') { if (l.tile && (!aiMode() || l.regions)) drawSurface(l); }
+    else if (l.img) drawObject(l);
   }
   if (m) drawMarking(m);
-  else if (!opts.clean && state.selected) drawSelection(state.selected);
-  if (!opts.clean) updateMini();
+  else if (!opts.clean && state.selected && !aiMode()) drawSelection(state.selected);
+  if (!opts.clean) { updateMini(); if (!opts.noBA) updateBeforeAfter(); }
 }
 
 function drawMarking(m) {
@@ -709,39 +812,108 @@ function drawMarking(m) {
   ctx.restore();
 }
 
+/** Color promedio de una imagen (para la junta). */
+function avgColor(img) {
+  const c = document.createElement('canvas'); c.width = c.height = 8;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  g.drawImage(img, 0, 0, 8, 8);
+  try {
+    const d = g.getImageData(0, 0, 8, 8).data; let r = 0, gg = 0, b = 0;
+    for (let i = 0; i < d.length; i += 4) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; }
+    return [r / 64, gg / 64, b / 64];
+  } catch { return [200, 198, 192]; }
+}
+/** Número pseudoaleatorio estable por producto (la misma loseta se ve igual en cada redibujo). */
+function seeded(str) {
+  let h = 2166136261;
+  for (const ch of String(str)) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
+  return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); h ^= h >>> 16; return (h >>> 0) / 4294967296; };
+}
+
+/**
+ * Textura del material a escala real (como se ve instalado):
+ * - Junta fina (2–3 mm en piso, 2 mm en muro, casi nada en madera) del color del material, un poco más oscura.
+ * - Cada pieza con un bisel muy ligero y un tono apenas distinto, como en una instalación real.
+ * - Piezas giradas/volteadas al azar para que no se note la repetición; tablas con traslape al azar.
+ * - Mosaicos en malla: la foto ya es la hoja completa (30 × 30 cm aprox.).
+ */
 function buildTexture(layer, widthFrac = 1) {
   const [mw0, mh0] = surfaceSize(layer.kind);
   const k = 1 / (layer.scale || 1); // escala > 1 = losetas más grandes en la foto
   const mw = Math.max(0.3, mw0 * widthFrac) * k, mh = mh0 * k;
+  const p = layer.product;
   const fallback = layer.kind === 'piso' ? [60, 60] : [30, 60];
-  let [ta, tb] = layer.product.tile || fallback;
-  // Orientación: el lado largo de la loseta a lo largo del ancho de la superficie (formato horizontal).
+  let [ta, tb] = (p.tile || fallback).map(Number);
+  const mosaic = p.cat === 'malla' || Math.max(ta, tb) < 8;
+  if (mosaic) { const m = /(\d+(?:\.\d+)?)\s*X\s*(\d+(?:\.\d+)?)/i.exec(p.name || ''); [ta, tb] = m && +m[1] > 15 ? [+m[1], +m[2]] : [30, 30]; }
   let tw = Math.max(ta, tb), th = Math.min(ta, tb);
+  const ratio = tw / th, plank = ratio >= 3.5;
   const tileImg = layer.tile;
   const imgLandscape = tileImg.width >= tileImg.height;
-  const pxPerCm = Math.min(2048 / (mw * 100), 2048 / (mh * 100), 6);
+  const pxPerCm = Math.min(3072 / (mw * 100), 3072 / (mh * 100), 8);
   const T = document.createElement('canvas');
   T.width = Math.max(64, Math.round(mw * 100 * pxPerCm));
   T.height = Math.max(64, Math.round(mh * 100 * pxPerCm));
   const t = T.getContext('2d');
-  t.fillStyle = '#d9d6d0'; // color de la junta
+  const [ar, ag, ab] = avgColor(tileImg);
+  const lum = (0.299 * ar + 0.587 * ag + 0.114 * ab) / 255;
+  // Junta: del tono del material, más oscura en materiales claros y un poco más clara en los oscuros.
+  const gk = lum > 0.55 ? 0.8 : lum > 0.3 ? 0.72 : 1.35, gray = 128;
+  const grout = [ar, ag, ab].map((c) => Math.round(Math.min(235, (c * 0.7 + gray * 0.3) * gk)));
+  t.fillStyle = `rgb(${grout.join(',')})`;
   t.fillRect(0, 0, T.width, T.height);
   const sw = tw * pxPerCm, sh = th * pxPerCm;
-  const gap = Math.max(1, Math.round(0.25 * pxPerCm));
-  const piece = document.createElement('canvas');
-  piece.width = Math.max(1, Math.round(sw)); piece.height = Math.max(1, Math.round(sh));
-  const pc = piece.getContext('2d');
-  if (imgLandscape) pc.drawImage(tileImg, 0, 0, piece.width, piece.height);
-  else { pc.translate(piece.width, 0); pc.rotate(Math.PI / 2); pc.drawImage(tileImg, 0, 0, piece.height, piece.width); }
-  // Colocación cuatrapeada (50%) para formatos alargados, como se instalan normalmente.
-  const offset = tw / th >= 2 ? sw / 2 : 0;
+  const groutCm = mosaic ? 0.15 : plank ? 0.06 : layer.kind === 'piso' ? 0.3 : 0.2;
+  const gap = Math.max(0.6, groutCm * pxPerCm);
+  // Variantes de la pieza (giros y volteos) para romper la repetición.
+  const base = document.createElement('canvas');
+  base.width = Math.max(1, Math.round(sw - gap)); base.height = Math.max(1, Math.round(sh - gap));
+  const bc = base.getContext('2d');
+  bc.imageSmoothingQuality = 'high';
+  if (imgLandscape) bc.drawImage(tileImg, 0, 0, base.width, base.height);
+  else { bc.translate(base.width, 0); bc.rotate(Math.PI / 2); bc.drawImage(tileImg, 0, 0, base.height, base.width); }
+  const variants = [base];
+  const flips = plank ? [[-1, 1], [1, -1], [-1, -1]] : (ratio > 1.15 ? [[-1, -1], [-1, 1], [1, -1]] : [[-1, 1], [1, -1], [-1, -1]]);
+  if (!mosaic) flips.forEach(([fx, fy]) => {
+    const v = document.createElement('canvas'); v.width = base.width; v.height = base.height;
+    const vc = v.getContext('2d');
+    vc.translate(fx < 0 ? v.width : 0, fy < 0 ? v.height : 0); vc.scale(fx, fy); vc.drawImage(base, 0, 0);
+    variants.push(v);
+  });
+  const rnd = seeded(p.id + '|' + layer.kind);
+  const bevel = Math.max(1, 0.12 * pxPerCm);
+  const tone = plank ? 0.07 : mosaic ? 0.03 : 0.035;
   for (let row = 0, y = 0; y < T.height; row++, y += sh) {
-    const shift = row % 2 ? -offset : 0;
+    // Tablas: traslape al azar (entre 20 % y 80 %); formatos alargados: a medio largo; cuadrados: alineados.
+    const shift = plank ? -(0.2 + rnd() * 0.6) * sw : ratio >= 1.9 && row % 2 ? -sw / 2 : 0;
     for (let x = shift; x < T.width; x += sw) {
-      t.drawImage(piece, x + gap / 2, y + gap / 2, sw - gap, sh - gap);
+      const px = Math.round(x + gap / 2), py = Math.round(y + gap / 2), w = base.width, h = base.height;
+      t.drawImage(variants[(rnd() * variants.length) | 0], px, py, w, h);
+      const d = (rnd() * 2 - 1) * tone;
+      t.fillStyle = d > 0 ? `rgba(255,255,255,${d})` : `rgba(0,0,0,${-d})`;
+      t.fillRect(px, py, w, h);
+      if (!mosaic) {
+        // Bisel: arriba/izquierda reciben luz, abajo/derecha quedan en sombra.
+        t.fillStyle = 'rgba(255,255,255,0.10)'; t.fillRect(px, py, w, bevel); t.fillRect(px, py, bevel, h);
+        t.fillStyle = 'rgba(0,0,0,0.14)'; t.fillRect(px, py + h - bevel, w, bevel); t.fillRect(px + w - bevel, py, bevel, h);
+      }
     }
   }
   return T;
+}
+/** Versiones reducidas de la textura (para que las losetas lejanas no "vibren" con moiré). */
+function mipmaps(T) {
+  if (T._mips) return T._mips;
+  const mips = [T];
+  let cur = T;
+  while (mips.length < 5 && cur.width > 96 && cur.height > 96) {
+    const m = document.createElement('canvas');
+    m.width = Math.max(1, cur.width >> 1); m.height = Math.max(1, cur.height >> 1);
+    const g = m.getContext('2d'); g.imageSmoothingQuality = 'high';
+    g.drawImage(cur, 0, 0, m.width, m.height);
+    mips.push(m); cur = m;
+  }
+  return (T._mips = mips);
 }
 
 // Homografía del cuadrado unitario a un cuadrilátero (para perspectiva).
@@ -785,31 +957,59 @@ function surfaceRegions(l) {
   return l.regions || [{ quad: l.quad, mask: null, widthFrac: 1 }];
 }
 let offscreen = null;
+/** Datos de la foto para el realismo (luz, color, ruido), una vez por foto y tamaño de lienzo. */
+function photoInfo() {
+  const W = canvas.width, H = canvas.height, key = state.photoId + '|' + W + 'x' + H;
+  if (!state._pinfo || state._pinfo.key !== key) {
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(state.photo, 0, 0, W, H);
+    let full = null;
+    try { full = g.getImageData(0, 0, W, H); } catch { /* foto de otro origen */ }
+    state._pinfo = { key, P: full && typeof REAL !== 'undefined' ? REAL.analyzePhoto(c, W, H) : null, full };
+  }
+  return state._pinfo;
+}
+
+/**
+ * Piso o pared: textura en perspectiva + orillas afinadas a la foto + luz, color de luz, reflejo y grano.
+ * El resultado se guarda; solo se recalcula si cambia el producto, la zona o la foto.
+ */
 function drawSurface(l) {
   const W = canvas.width, H = canvas.height;
+  const info = photoInfo();
   l._tex = l._tex || [];
   surfaceRegions(l).forEach((r, i) => {
     const { l: dl, w: dw, h: dh } = state.dims;
     const key = [l.product.id, l.scale || 1, dl, dw, dh, r.widthFrac].join('|');
     if (!l._tex[i] || l._tex[i].key !== key) l._tex[i] = { key, tex: buildTexture(l, r.widthFrac) };
-    if (!r.mask) { paintRegion(ctx, l._tex[i].tex, r.quad, true); return; }
-    // Zona detectada: se pinta aparte y se recorta con su máscara (los muebles quedan intactos).
-    if (!offscreen) offscreen = document.createElement('canvas');
-    if (offscreen.width !== W || offscreen.height !== H) { offscreen.width = W; offscreen.height = H; }
-    const g = offscreen.getContext('2d');
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
-    g.clearRect(0, 0, W, H);
-    paintRegion(g, l._tex[i].tex, r.quad, false);
-    shadeOffscreen(g);
-    g.globalCompositeOperation = 'destination-in';
-    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
-    // La máscara viene de una rejilla de 128×128: se difumina para que la orilla no se vea escalonada.
-    g.filter = `blur(${Math.max(1, W / 260).toFixed(1)}px)`;
-    g.drawImage(r.mask, 0, 0, W, H);
-    g.filter = 'none';
-    g.globalCompositeOperation = 'source-over';
-    ctx.drawImage(offscreen, 0, 0);
+    if (!info.P) { paintRegion(ctx, l._tex[i].tex, r.quad, true); return; } // sin acceso a los píxeles: montaje simple
+    const outKey = [key, info.key, JSON.stringify(r.quad), r.mask ? 'm' : 'q'].join('#');
+    if (!r._out || r._out.key !== outKey) {
+      // Orilla y luz de la zona (dependen solo de la foto y de la zona, no del producto).
+      const zoneKey = info.key + '#' + (r.mask ? 'm' : JSON.stringify(r.quad));
+      if (!r._zone || r._zone.key !== zoneKey) {
+        const mask = r.mask ? REAL.refineMask(info.P, r.mask) : REAL.quadMask(info.P, r.quad);
+        r._zone = { key: zoneKey, mask, light: REAL.lightOf(info.P, mask, l.kind) };
+      }
+      if (!offscreen) offscreen = document.createElement('canvas');
+      if (offscreen.width !== W || offscreen.height !== H) { offscreen.width = W; offscreen.height = H; }
+      const g = offscreen.getContext('2d', { willReadFrequently: true });
+      g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.filter = 'none';
+      g.clearRect(0, 0, W, H);
+      paintRegion(g, l._tex[i].tex, r.quad, false);
+      const tex = g.getImageData(0, 0, W, H);
+      const gloss = REAL.glossOf(l.product) * (l.kind === 'piso' ? 1 : 0);
+      const img = REAL.composite(info.P, tex, info.full, r._zone.mask, r._zone.light, { gloss });
+      const out = document.createElement('canvas'); out.width = W; out.height = H;
+      out.getContext('2d').putImageData(img, 0, 0);
+      r._out = { key: outKey, canvas: out };
+    }
+    // Un toque de desenfoque (≈ la nitidez de la cámara) para que el material no se vea "más nítido" que la foto.
+    ctx.save();
+    ctx.filter = `blur(${Math.max(0.3, W / 3200).toFixed(2)}px)`;
+    ctx.drawImage(r._out.canvas, 0, 0);
+    ctx.restore();
   });
 }
 
@@ -817,14 +1017,19 @@ function paintRegion(g, T, quadN, clipToQuad) {
   const W = canvas.width, H = canvas.height;
   const q = quadN.map(([x, y]) => [x * W, y * H]);
   const map = homography(q);
-  const N = 14;
+  const mips = mipmaps(T);
+  const N = 22;
   for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
     const u0 = i / N, u1 = (i + 1) / N, v0 = j / N, v1 = (j + 1) / N;
-    const s00 = [u0 * T.width, v0 * T.height], s10 = [u1 * T.width, v0 * T.height];
-    const s01 = [u0 * T.width, v1 * T.height], s11 = [u1 * T.width, v1 * T.height];
     const d00 = map(u0, v0), d10 = map(u1, v0), d01 = map(u0, v1), d11 = map(u1, v1);
-    drawTriangle(g, T, s00, s10, s11, d00, d10, d11);
-    drawTriangle(g, T, s00, s11, s01, d00, d11, d01);
+    // Nivel de detalle: cuántos píxeles de textura caen en cada píxel de la foto en esta celda.
+    const dst = Math.max(1, Math.hypot(d10[0] - d00[0], d10[1] - d00[1]), Math.hypot(d01[0] - d00[0], d01[1] - d00[1]));
+    const src = Math.max(T.width, T.height) / N;
+    const lvl = Math.max(0, Math.min(mips.length - 1, Math.floor(Math.log2(src / dst))));
+    const M = mips[lvl], sx = M.width, sy = M.height;
+    const s00 = [u0 * sx, v0 * sy], s10 = [u1 * sx, v0 * sy], s01 = [u0 * sx, v1 * sy], s11 = [u1 * sx, v1 * sy];
+    drawTriangle(g, M, s00, s10, s11, d00, d10, d11);
+    drawTriangle(g, M, s00, s11, s01, d00, d11, d01);
   }
   // Conservar iluminación de la foto original (en el lienzo aparte se hace en shadeOffscreen).
   if (clipToQuad && state.shade > 0 && state.shadeLayer) {
@@ -868,17 +1073,85 @@ function objectRect(l) {
   return { x: l.x * W - w / 2, y: l.y * H - h / 2, w, h };
 }
 
+/** Pared (zona detectada o marcada) que contiene un punto: para poner espejos y accesorios en su perspectiva. */
+function wallAt(u, v) {
+  const walls = (state.seg && state.seg.muro) || [];
+  return walls.find((w) => inPoly([u, v], w.quad)) || null;
+}
+/** Inversa de una homografía (cuadrilátero normalizado → coordenadas u,v de la pared) por búsqueda de Newton. */
+function quadUV(q, x, y) {
+  const H = homography(q);
+  let u = 0.5, v = 0.5;
+  for (let k = 0; k < 20; k++) {
+    const [px, py] = H(u, v), e = 1e-4;
+    const [ax, ay] = H(u + e, v), [bx, by] = H(u, v + e);
+    const j11 = (ax - px) / e, j12 = (bx - px) / e, j21 = (ay - py) / e, j22 = (by - py) / e;
+    const det = j11 * j22 - j12 * j21; if (Math.abs(det) < 1e-12) break;
+    const dx = x - px, dy = y - py;
+    u += (j22 * dx - j12 * dy) / det; v += (-j21 * dx + j11 * dy) / det;
+  }
+  return [u, v];
+}
+
 function drawObject(l) {
-  const r = objectRect(l);
+  const r = objectRect(l), W = canvas.width, H = canvas.height;
+  const info = photoInfo();
+  // Producto con la luz del lugar (se recalcula solo si se mueve de zona).
+  let img = l.img;
+  if (info.P && typeof REAL !== 'undefined') {
+    const key = [l.product.id, info.key, l.keepBg ? 1 : 0, Math.round(l.x * 12), Math.round(l.y * 12), l.img.width].join('|');
+    if (!l._lit || l._lit.key !== key) l._lit = { key, img: REAL.shadeObject(l.img, info.P, l.x, l.y) };
+    img = l._lit.img;
+  }
+  const dir = info.P && typeof REAL !== 'undefined' ? REAL.lightAt(info.P, l.x, l.y).dir : 0;
+  // ¿En la perspectiva de una pared? (espejos, botiquines, toalleros, regaderas)
+  let quad = null;
+  if (l.onWall) {
+    const wall = wallAt(l.x, l.y);
+    if (wall) {
+      const q = wall.quad;
+      const [uc, vc] = quadUV(q, l.x, l.y);
+      const [ul] = quadUV(q, l.x - r.w / 2 / W, l.y), [ur] = quadUV(q, l.x + r.w / 2 / W, l.y);
+      const [, vt] = quadUV(q, l.x, l.y - r.h / 2 / H), [, vb] = quadUV(q, l.x, l.y + r.h / 2 / H);
+      const du = Math.abs(ur - ul) / 2, dv = Math.abs(vb - vt) / 2, Hq = homography(q.map(([a, b]) => [a * W, b * H]));
+      const ok = [uc, vc, du, dv].every(Number.isFinite) && du > 0 && dv > 0;
+      if (ok) quad = [[uc - du, vc - dv], [uc + du, vc - dv], [uc + du, vc + dv], [uc - du, vc + dv]].map(([u, v]) => { const [px, py] = Hq(u, v); return [px / W, py / H]; });
+    }
+  }
   ctx.save();
-  // Sombra de contacto suave.
-  ctx.fillStyle = 'rgba(0,0,0,0.18)';
-  ctx.filter = 'blur(' + Math.max(2, r.w * 0.04) + 'px)';
-  ctx.beginPath(); ctx.ellipse(r.x + r.w / 2, r.y + r.h, r.w * 0.45, Math.max(3, r.h * 0.04), 0, 0, Math.PI * 2); ctx.fill();
-  ctx.filter = 'none';
-  if (l.flip) { ctx.translate(r.x + r.w, r.y); ctx.scale(-1, 1); ctx.drawImage(l.img, 0, 0, r.w, r.h); }
-  else ctx.drawImage(l.img, r.x, r.y, r.w, r.h);
+  if (l.onWall) {
+    // Sombra proyectada sobre la pared: hacia abajo y al lado contrario de la luz.
+    ctx.save();
+    ctx.globalAlpha = 0.32;
+    ctx.filter = `blur(${Math.max(2, r.w * 0.035).toFixed(1)}px) brightness(0)`;
+    ctx.translate(-dir * r.w * 0.03, r.h * 0.035);
+    if (quad) paintRegion(ctx, flipIfNeeded(img, l.flip), quad, false); else ctx.drawImage(flipIfNeeded(img, l.flip), r.x, r.y, r.w, r.h);
+    ctx.restore();
+  } else {
+    // Sombras de piso: una amplia y suave (luz ambiente) y una de contacto, angosta y oscura, justo en la base.
+    const cx = r.x + r.w / 2 - dir * r.w * 0.05, by = r.y + r.h;
+    ctx.globalCompositeOperation = 'multiply';
+    ctx.fillStyle = 'rgba(0,0,0,0.28)';
+    ctx.filter = `blur(${Math.max(3, r.w * 0.07).toFixed(1)}px)`;
+    ctx.beginPath(); ctx.ellipse(cx, by - r.h * 0.01, r.w * 0.56, Math.max(4, r.h * 0.07), 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.filter = `blur(${Math.max(1.5, r.w * 0.018).toFixed(1)}px)`;
+    ctx.beginPath(); ctx.ellipse(r.x + r.w / 2, by - r.h * 0.006, r.w * 0.42, Math.max(2, r.h * 0.018), 0, 0, Math.PI * 2); ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  ctx.filter = `blur(${Math.max(0.3, W / 3200).toFixed(2)}px)`;
+  if (quad) paintRegion(ctx, flipIfNeeded(img, l.flip), quad, false);
+  else ctx.drawImage(flipIfNeeded(img, l.flip), r.x, r.y, r.w, r.h);
   ctx.restore();
+}
+/** Copia volteada del producto (se guarda para no recalcular en cada cuadro). */
+function flipIfNeeded(img, flip) {
+  if (!flip) return img;
+  if (img._flipped) return img._flipped;
+  const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+  const g = c.getContext('2d'); g.translate(c.width, 0); g.scale(-1, 1); g.drawImage(img, 0, 0);
+  img._flipped = c;
+  return c;
 }
 
 function handleSize() { return canvas.width / (canvas.getBoundingClientRect().width || canvas.width) * 11; }
@@ -1048,7 +1321,7 @@ function updateRunning() {
 }
 
 function renderSummary() {
-  render({ clean: true, original: true });
+  render({ clean: true, montage: true });
   let url = '';
   try { url = canvas.toDataURL('image/jpeg', 0.9); } catch { url = ''; }
   render();
@@ -1268,6 +1541,47 @@ function renderCompare() {
   });
 }
 
+/* ---------- antes y después (paso 2: debajo de la foto; cotización: debajo de la imagen final) ---------- */
+function photoURL() {
+  if (!state.photo) return '';
+  if (state._photoUrl && state._photoUrl.id === state.photoId) return state._photoUrl.url;
+  let url = '';
+  try {
+    if (state.photo instanceof HTMLCanvasElement) url = state.photo.toDataURL('image/jpeg', 0.9);
+    else {
+      const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height;
+      c.getContext('2d').drawImage(state.photo, 0, 0, c.width, c.height);
+      url = c.toDataURL('image/jpeg', 0.9);
+    }
+  } catch { url = state.photo.src || ''; }
+  state._photoUrl = { id: state.photoId, url };
+  return url;
+}
+function setBA(i, after) {
+  const wrap = $('#baWrap' + i);
+  if (!wrap) return;
+  wrap.hidden = !after;
+  if (!after) return;
+  const box = $('#baCompare' + i);
+  box.style.aspectRatio = `${canvas.width} / ${canvas.height}`;
+  $('#baBefore' + i).src = photoURL();
+  if ($('#baAfter' + i).src !== after) $('#baAfter' + i).src = after;
+}
+let baTimer = 0;
+/** Paso 2: se actualiza un momento después del último cambio (no en cada cuadro mientras se arrastra). */
+function updateBeforeAfter() {
+  clearTimeout(baTimer);
+  if (document.body.dataset.step !== '2') return;
+  if (!state.photo || !state.layers.length) { setBA('', ''); return; }
+  baTimer = setTimeout(() => {
+    if (drag) { updateBeforeAfter(); return; }
+    let url = '';
+    try { render({ clean: true }); url = canvas.toDataURL('image/jpeg', 0.88); } catch { url = ''; }
+    render({ noBA: true });
+    setBA('', url);
+  }, 350);
+}
+
 /* ---------- celular: vista mini de la foto mientras se recorre el catálogo ---------- */
 let stageVisible = true;
 function updateMini() {
@@ -1309,9 +1623,9 @@ function updateAIStage() {
   if (!aiItems().length) setHint(state.space === 'bano'
     ? 'Elige un piso, una pared o un producto de baño y la IA lo pondrá en tu foto, con la perspectiva correcta.'
     : 'Elige un piso o una pared y la IA lo pondrá en tu foto, con la perspectiva correcta.');
-  else if (busy) setHint('Creando tu foto con IA… suele tardar entre 20 y 45 segundos.');
+  else if (busy) setHint('Esta es la vista rápida. La IA está creando la versión fotorrealista… suele tardar entre 20 y 45 segundos.');
   else if (cur && ai.status === 'ok') setHint('✨ Listo. Toca otro producto para comparar o toca "Ver cotización".');
-  else if (cur && ai.status === 'error') setHint('No se pudo crear la foto. ' + ai.error);
+  else if (cur && ai.status === 'error') setHint('Te mostramos la vista rápida (sin IA). ' + ai.error);
   $('#aiRetry').hidden = !(cur && ai.status === 'error');
   renderVersions();
   render();
@@ -1322,6 +1636,7 @@ function showFinal() {
   const useAI = state.view === 'ai' && ai && ai.status === 'ok';
   const url = useAI ? ai.url : state.montage;
   state.finalImage = url;
+  setBA('3', url || '');
   $('#finalImage').src = url || '';
   $('#finalImage').hidden = !url;
   $('#downloadBtn').disabled = !url;
@@ -1333,7 +1648,7 @@ function showFinal() {
   if (!active) { $('#aiNote').hidden = true; return; }
   if (ai.status === 'busy') { st.className = 'seg-status busy'; st.textContent = 'Creando la foto con IA… suele tardar entre 20 y 45 segundos.'; }
   else if (ai.status === 'ok') { st.className = 'seg-status ok'; st.textContent = useAI ? '✨ Vista generada con IA (imagen ilustrativa).' : 'Estás viendo tu foto original.'; }
-  else { st.className = 'seg-status warn'; st.textContent = 'No se pudo crear la foto. ' + ai.error; }
+  else { st.className = 'seg-status warn'; st.textContent = 'Vista rápida (sin IA). ' + ai.error; }
   tg.textContent = useAI ? 'Ver foto original' : 'Ver foto con IA ✨';
   $('#aiNote').hidden = false;
 }
@@ -1353,6 +1668,7 @@ function go(step) {
   }
   else if (state.marking) finishWithSuggested(); // si se va sin marcar, usamos el área aproximada en vez de perder el producto
   if (step === 3) renderSummary();
+  if (step !== 2) setBA('', '');
   updateMini();
 }
 
@@ -1400,7 +1716,7 @@ function analyzePhoto(img, sample) {
   state.seg = null;
   state.layers.forEach((l) => { if (l.type === 'superficie') l.regions = null; });
   const status = $('#segStatus');
-  if (sample || typeof SEG === 'undefined' || aiMode() || !USE_AUTO_SEG) { state.segP = null; status.hidden = true; return; }
+  if (sample || typeof SEG === 'undefined' || !USE_AUTO_SEG) { state.segP = null; status.hidden = true; return; }
   status.hidden = false;
   status.className = 'seg-status busy';
   status.textContent = 'Analizando tu foto para encontrar el piso y las paredes…';
@@ -1552,7 +1868,7 @@ function init() {
   $('#cameraInput').onchange = onFile;
   $('#fileInput').onchange = onFile;
   setupDrop();
-  if (typeof SEG !== 'undefined' && !aiMode() && USE_AUTO_SEG) setTimeout(() => SEG.warmup(), 1500); // descarga el modelo mientras llenan el paso 1
+  if (typeof SEG !== 'undefined' && USE_AUTO_SEG) setTimeout(() => SEG.warmup(), 1500); // descarga el modelo mientras llenan el paso 1
   $('#sampleBtn').onclick = () => setPhoto(sampleRoom(), true);
   document.querySelectorAll('#spaceChips button').forEach((b) => {
     b.onclick = (e) => {
@@ -1610,6 +1926,8 @@ function init() {
   $('#waBtn').onclick = openLeadForm;
   $('#leadForm').onsubmit = sendLead;
   $('#leadCancel').onclick = () => { $('#leadForm').hidden = true; };
+  // Barras de antes y después (paso 2 y cotización).
+  document.querySelectorAll('.ba-range').forEach((r) => r.addEventListener('input', () => r.closest('.compare').style.setProperty('--pos', r.value + '%')));
   $('#miniPreview').onclick = () => {
     if (state.ai && state.ai.status === 'error' && state.ai.key === aiKey()) retryAI();
     $('.canvas-wrap').scrollIntoView({ behavior: 'smooth', block: 'center' });
