@@ -1167,6 +1167,8 @@ function aiKey() {
 /** Explica el error de la IA con palabras de cliente. */
 function aiErrorText(e) {
   const m = String((e && e.message) || e || '');
+  // Sin saldo en la cuenta de OpenAI: al cliente no se le muestra el mensaje técnico en inglés.
+  if (/credits|quota|billing|insufficient/i.test(m)) return 'La foto con IA no está disponible en este momento. Puedes seguir eligiendo productos y ver tu cotización; vuelve a intentar más tarde.';
   if (/429|Demasiadas/i.test(m)) return 'Hay muchas personas creando fotos en este momento. Espera un minuto y vuelve a intentar.';
   if (/Failed to fetch|NetworkError|Load failed|network/i.test(m)) return 'No hay conexión con el servicio. Revisa tu internet y vuelve a intentar.';
   if (/demasiado grande|413/i.test(m)) return 'Tu foto es muy pesada. Prueba con otra foto o tómala de nuevo.';
