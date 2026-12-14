@@ -1574,7 +1574,7 @@ function init() {
       if (state.catalog) { renderTabs(); renderGrid(); }
     };
   });
-  $('#roomType').onchange = (e) => { state.roomType = e.target.value; state.roomByUser = true; state.cat = null; updateRoomNote(); if (state.catalog) { renderTabs(); renderGrid(); } if (window.COMBOS) COMBOS.sync(); };
+  $('#roomType').onchange = (e) => { state.roomType = e.target.value; state.roomByUser = true; state.cat = null; updateRoomNote(); if (state.catalog) { renderTabs(); renderGrid(); } };
   ['#dimL', '#dimW', '#dimH'].forEach((s) => ($(s).oninput = readDims));
   $('#toStep2').onclick = () => {
     const errs = [];
