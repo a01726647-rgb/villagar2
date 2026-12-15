@@ -1640,6 +1640,7 @@ function showFinal() {
   $('#finalImage').src = url || '';
   $('#finalImage').hidden = !url;
   $('#downloadBtn').disabled = !url;
+  $('#videoBtn').disabled = !url;
   const st = $('#aiStatus'), tg = $('#aiToggle');
   const active = !!(ai && window.AI && AI.enabled() && state.view !== 'off');
   $('#finalWrap').classList.toggle('busy', !!(active && ai.status === 'busy' && state.view === 'ai'));
@@ -1757,8 +1758,10 @@ function photoError(msg) {
 const DROP_HELP = 'No pudimos leer la foto que arrastraste (WhatsApp y otras páginas a veces no dejan pasar la imagen). ' +
   'Haz clic derecho sobre la foto, elige "Copiar imagen" y aquí presiona Ctrl+V (⌘V en Mac). También puedes guardarla y usar "Subir de la galería".';
 
+const isVideo = (f) => /^video\//.test(f.type || '') || /\.(mp4|mov|m4v|webm|3gp|avi)$/i.test(f.name || '');
 function loadPhotoFile(f) {
   if (!f) return;
+  if (isVideo(f)) { photoError(''); openVideo(f); return; }
   // Algunos archivos (p. ej. de WhatsApp) llegan sin tipo: si no dice que es otra cosa, intentamos abrirlo.
   if (f.type && !/^image\//.test(f.type)) { photoError('Ese archivo no es una imagen. Usa una foto JPG, PNG o similar.'); return; }
   photoError('');
@@ -1768,6 +1771,162 @@ function loadPhotoFile(f) {
   img.onerror = () => photoError('No pudimos abrir esa imagen. Prueba con otra foto (JPG o PNG).');
   img.src = url;
 }
+/* ---------- video del cuarto: elegimos el cuadro más nítido y el cliente puede ajustarlo ---------- */
+let videoUrl = '';
+function seekTo(v, t) {
+  return new Promise((res) => {
+    const done = () => { v.removeEventListener('seeked', done); clearTimeout(to); res(); };
+    const to = setTimeout(done, 1500);
+    v.addEventListener('seeked', done);
+    v.currentTime = Math.min(Math.max(0, t), Math.max(0, v.duration - 0.05));
+  });
+}
+/** Nitidez de un cuadro (varianza del laplaciano a baja resolución): evita cuadros movidos. */
+function sharpness(v, c, g) {
+  g.drawImage(v, 0, 0, c.width, c.height);
+  const d = g.getImageData(0, 0, c.width, c.height).data, W = c.width, H = c.height;
+  const L = new Float32Array(W * H);
+  for (let i = 0; i < W * H; i++) L[i] = d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11;
+  let sum = 0, sum2 = 0, n = 0, lum = 0;
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) {
+    const i = y * W + x, l = 4 * L[i] - L[i - 1] - L[i + 1] - L[i - W] - L[i + W];
+    sum += l; sum2 += l * l; n++; lum += L[i];
+  }
+  const m = sum / n, mean = lum / n;
+  return (sum2 / n - m * m) * (mean < 35 ? 0.2 : 1); // castiga cuadros muy oscuros
+}
+function closeVideo() {
+  const v = $('#videoEl');
+  v.pause(); v.removeAttribute('src'); v.load();
+  if (videoUrl) URL.revokeObjectURL(videoUrl);
+  videoUrl = ''; $('#videoPick').hidden = true;
+}
+function openVideo(f) {
+  closeVideo();
+  const v = $('#videoEl'), pick = $('#videoPick'), msg = $('#videoMsg'), seek = $('#videoSeek'), use = $('#videoUse');
+  videoUrl = URL.createObjectURL(f);
+  pick.hidden = false; use.disabled = true; seek.disabled = true;
+  msg.textContent = 'Buscando el momento más nítido del video…';
+  const token = videoUrl;
+  v.onerror = () => { if (token !== videoUrl) return; closeVideo(); photoError('No pudimos abrir ese video en este navegador. Prueba con un video MP4 o toma una foto.'); };
+  v.onloadedmetadata = async () => {
+    if (token !== videoUrl) return;
+    const dur = isFinite(v.duration) ? v.duration : 0;
+    const sc = Math.min(1, 160 / Math.max(v.videoWidth, v.videoHeight || 1));
+    const c = document.createElement('canvas'); c.width = Math.max(8, Math.round(v.videoWidth * sc)); c.height = Math.max(8, Math.round(v.videoHeight * sc));
+    const g = c.getContext('2d', { willReadFrequently: true });
+    let best = 0, bestS = -1;
+    const N = dur > 0 ? Math.min(12, Math.max(3, Math.round(dur * 2))) : 1;
+    try {
+      for (let k = 0; k < N; k++) {
+        const t = dur * (k + 0.5) / N;
+        await seekTo(v, t);
+        if (token !== videoUrl) return;
+        const sh = sharpness(v, c, g);
+        if (sh > bestS) { bestS = sh; best = t; }
+      }
+    } catch (e) { console.warn('video', e); }
+    await seekTo(v, best);
+    if (token !== videoUrl) return;
+    seek.value = dur ? Math.round(best / dur * 1000) : 0; seek.disabled = !dur; use.disabled = false;
+    msg.textContent = 'Elegimos el momento más nítido. Si prefieres otro, mueve la barra y presiona "Usar este momento".';
+  };
+  seek.oninput = () => { if (v.duration) v.currentTime = seek.value / 1000 * v.duration; };
+  use.onclick = () => {
+    if (!v.videoWidth) return;
+    const sc = Math.min(1, 2000 / Math.max(v.videoWidth, v.videoHeight));
+    const c = document.createElement('canvas'); c.width = Math.round(v.videoWidth * sc); c.height = Math.round(v.videoHeight * sc);
+    c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
+    closeVideo();
+    setPhoto(c, false);
+  };
+  $('#videoCancel').onclick = closeVideo;
+  v.src = videoUrl;
+}
+
+/* ---------- video antes/después para compartir ---------- */
+function loadImg(src) {
+  return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+}
+function videoMime() {
+  if (!window.MediaRecorder) return '';
+  return ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']
+    .find((t) => { try { return MediaRecorder.isTypeSupported(t); } catch { return false; } }) || '';
+}
+async function makeBAVideo() {
+  const mime = videoMime();
+  if (!mime) throw new Error('Tu navegador no puede crear videos. Prueba con Chrome o Safari actualizados.');
+  const [before, after] = await Promise.all([loadImg(photoURL()), loadImg(state.finalImage)]);
+  const sc = Math.min(1, 1280 / Math.max(after.naturalWidth, after.naturalHeight));
+  const W = Math.round(after.naturalWidth * sc / 2) * 2, H = Math.round(after.naturalHeight * sc / 2) * 2;
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const g = c.getContext('2d');
+  const fs = Math.max(16, Math.round(W / 34));
+  const tag = (txt, x, align) => {
+    g.font = `600 ${fs}px system-ui, sans-serif`; g.textAlign = align; g.textBaseline = 'top';
+    const w = g.measureText(txt).width, px = align === 'left' ? x : x - w, pad = fs * 0.45;
+    g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(px - pad, fs * 0.6, w + pad * 2, fs * 1.5);
+    g.fillStyle = '#fff'; g.fillText(txt, x, fs * 0.6 + pad * 0.6);
+  };
+  const ease = (t) => t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+  // 0–1.2 s antes · 1.2–3.4 s barrido · 3.4–5.4 s después · 5.4–6.6 s vuelve a la mitad · 6.6–8 s queda dividido
+  const T = 8;
+  const posAt = (t) => t < 1.2 ? 1 : t < 3.4 ? 1 - ease((t - 1.2) / 2.2) : t < 5.4 ? 0 : t < 6.6 ? 0.5 * ease((t - 5.4) / 1.2) : 0.5;
+  const draw = (t) => {
+    const pos = posAt(t), x = Math.round(W * pos);
+    g.drawImage(after, 0, 0, W, H);
+    if (x > 0) { g.save(); g.beginPath(); g.rect(0, 0, x, H); g.clip(); g.drawImage(before, 0, 0, W, H); g.restore(); }
+    if (x > 0 && x < W) { g.fillStyle = '#fff'; g.fillRect(x - 2, 0, 4, H); }
+    if (pos > 0.08) tag('Antes', fs * 0.9, 'left');
+    if (pos < 0.92) tag('Después', W - fs * 0.9, 'right');
+    g.font = `600 ${Math.round(fs * 0.8)}px system-ui, sans-serif`; g.textAlign = 'right'; g.textBaseline = 'bottom';
+    g.fillStyle = 'rgba(255,255,255,.9)'; g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = 6;
+    g.fillText('Villagar · Remodela tu espacio', W - fs * 0.8, H - fs * 0.6); g.shadowBlur = 0;
+  };
+  draw(0);
+  const stream = c.captureStream(30);
+  const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 5e6 });
+  const chunks = [];
+  rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+  const stopped = new Promise((res) => (rec.onstop = res));
+  rec.start(250);
+  const t0 = performance.now();
+  await new Promise((res) => {
+    const tick = () => {
+      const t = (performance.now() - t0) / 1000;
+      draw(Math.min(t, T));
+      if (t >= T) return res();
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  rec.stop(); await stopped;
+  stream.getTracks().forEach((tr) => tr.stop());
+  const type = mime.split(';')[0];
+  return new File([new Blob(chunks, { type })], 'mi-remodelacion-antes-despues.' + (type === 'video/mp4' ? 'mp4' : 'webm'), { type });
+}
+async function onVideoBtn() {
+  const btn = $('#videoBtn'), label = btn.innerHTML;
+  if (!state.finalImage || btn.disabled) return;
+  btn.disabled = true; btn.textContent = 'Creando video… (8 s)';
+  try {
+    const file = await makeBAVideo();
+    const mobile = matchMedia('(pointer: coarse)').matches;
+    if (mobile && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: 'Mi remodelación' }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+    }
+    if (downloads) { await downloads.save({ filename: file.name, data: file }); return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  } catch (e) {
+    console.warn('video', e);
+    alert((e && e.message) || 'No pudimos crear el video.');
+  } finally {
+    btn.disabled = !state.finalImage; btn.innerHTML = label;
+  }
+}
+
 function onFile(e) { loadPhotoFile(e.target.files[0]); e.target.value = ''; }
 
 /** Cuando se arrastra una imagen desde otra página (WhatsApp Web, Google, etc.) llega una URL, no un archivo. */
@@ -1810,7 +1969,7 @@ function setupDrop() {
     e.preventDefault(); // evita que el navegador abra la imagen en otra pestaña
     depth = 0; box.classList.remove('dragover');
     const dt = e.dataTransfer;
-    const file = [...dt.files].find((f) => !f.type || f.type.startsWith('image/')) || dt.files[0];
+    const file = [...dt.files].find((f) => !f.type || f.type.startsWith('image/') || f.type.startsWith('video/')) || dt.files[0];
     if (file) return loadPhotoFile(file);
     const url = imageUrlFromDrop(dt);
     if (url) return loadPhotoFromUrl(url);
@@ -1867,6 +2026,9 @@ function init() {
   }
   $('#cameraInput').onchange = onFile;
   $('#fileInput').onchange = onFile;
+  $('#videoInput').onchange = onFile;
+  $('#videoBtn').onclick = onVideoBtn;
+  if (!videoMime() || !HTMLCanvasElement.prototype.captureStream) $('#videoBtn').hidden = true;
   setupDrop();
   if (typeof SEG !== 'undefined' && USE_AUTO_SEG) setTimeout(() => SEG.warmup(), 1500); // descarga el modelo mientras llenan el paso 1
   $('#sampleBtn').onclick = () => setPhoto(sampleRoom(), true);
