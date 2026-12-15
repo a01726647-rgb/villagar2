@@ -10,7 +10,7 @@
   <link rel="preload" href="fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/cormorant-garamond-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='6' fill='%2314261d'/%3E%3Cpath d='M11 11l9 18 9-18' fill='none' stroke='%23fff' stroke-width='2.4'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="styles.css?v=31">
+  <link rel="stylesheet" href="styles.css?v=32">
 </head>
 <body data-step="1">
   <!-- Íconos -->
@@ -48,6 +48,7 @@
       <nav class="main-nav" id="mainNav" aria-label="Navegación principal">
         <a href="#proceso">Cómo funciona</a>
         <a href="#disenar">Visualizador</a>
+        <a href="#materiales">Prueba tus materiales</a>
         <a href="#proyectos">Proyectos</a>
         <a href="#contacto">Contacto</a>
         <a class="btn primary nav-cta" href="#disenar">Diseña tu espacio</a>
@@ -107,6 +108,36 @@
           <p>Obtén cantidades por caja, precios con IVA y una imagen lista para compartir o imprimir.</p>
         </li>
       </ol>
+    </div>
+  </section>
+
+  <!-- PRUEBA TUS MATERIALES -->
+  <section class="section landing materials-band" id="materiales" aria-labelledby="materialesTitle">
+    <div class="container mat-grid">
+      <div class="mat-copy">
+        <p class="eyebrow">Nuevo · Prueba tus materiales</p>
+        <h2 id="materialesTitle">Pruébalos en tu espacio antes de comprarlos.</h2>
+        <p class="section-lead">Sube una foto de tu habitación, baño o cocina y mira pisos y recubrimientos de Gilsa instalados en tu propio espacio, sin cambiar muros, ventanas ni muebles.</p>
+        <ul class="mat-list">
+          <li><b>3 propuestas de diseño</b> creadas con IA a partir de los tonos de tu foto.</li>
+          <li><b>Cambia materiales</b> y compáralos en la misma foto, lado a lado.</li>
+          <li><b>Antes y después</b> interactivo.</li>
+          <li><b>Precio por m²</b> y costo total de la remodelación al instante.</li>
+        </ul>
+        <button class="btn primary big" type="button" data-studio-open>Probar con mi foto <svg class="ic"><use href="#i-arrow"/></svg></button>
+      </div>
+      <div class="mat-visual" aria-hidden="true">
+        <div class="compare" style="--pos:46%">
+          <img src="media/after.jpg" alt="" loading="lazy" width="1536" height="1024">
+          <div class="compare-before"><img src="media/before.jpg" alt="" loading="lazy" width="1536" height="1024"></div>
+          <span class="tag tag-l">Antes</span><span class="tag tag-r">Después</span>
+          <span class="compare-handle"></span>
+        </div>
+        <div class="mat-cards">
+          <span><img src="img/79067.jpg" alt="" loading="lazy"><b>Piso</b>Madera Legno walnut</span>
+          <span><img src="img/45885.jpg" alt="" loading="lazy"><b>Paredes</b>Polaris blanco brillante</span>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -199,6 +230,7 @@
             <p class="muted small area-info" id="areaInfo"></p>
 
             <p class="error" id="step1Error" hidden></p>
+            <p class="studio-note" id="studioNote" hidden>✦ Sube tu foto y continúa: te mostraremos tus materiales y 3 propuestas de diseño.</p>
             <button class="btn primary big block" id="toStep2" type="button">Continuar a acabados <svg class="ic"><use href="#i-arrow"/></svg></button>
             <p class="fineprint"><svg class="ic"><use href="#i-shield"/></svg> Tu fotografía solo se utiliza para generar la visualización y no se almacena.</p>
           </div>
@@ -224,6 +256,10 @@
               <button class="btn tiny" id="markCancel" type="button">Cancelar</button>
             </div>
           </div>
+          <button class="studio-cta" type="button" data-studio-open>
+            <span><b>✦ Prueba tus materiales</b><small>3 propuestas de diseño con IA, compara materiales y conoce el costo total</small></span>
+            <svg class="ic"><use href="#i-arrow"/></svg>
+          </button>
           <div class="canvas-wrap"><canvas id="canvas"></canvas></div>
           <p class="hint" id="hint">Elige Piso o Pared y selecciona un producto para verlo en tu foto.</p>
           <button class="btn tiny retry" id="aiRetry" type="button" hidden>↻ Reintentar</button>
@@ -429,11 +465,48 @@
     </div>
   </footer>
 
-  <script src="config.js?v=31"></script>
-  <script src="ai.js?v=31"></script>
-  <script src="segment.js?v=31"></script>
-  <script src="realism.js?v=31"></script>
-  <script src="app.js?v=31"></script>
-  <script src="ui.js?v=31"></script>
+  <dialog class="studio" id="studio" aria-labelledby="stTitle">
+    <header class="st-head">
+      <div>
+        <p class="eyebrow">Prueba tus materiales · <span id="stRoom"></span></p>
+        <h2 id="stTitle">Tu espacio con materiales Gilsa</h2>
+      </div>
+      <button class="btn tiny" id="stClose" type="button" aria-label="Cerrar">✕ Cerrar</button>
+    </header>
+    <div class="st-body">
+      <section class="st-main">
+        <div class="st-looks" id="stLooks" role="group" aria-label="Propuestas de diseño"></div>
+        <div class="st-bar">
+          <div class="seg" role="group" aria-label="Vista">
+            <button type="button" id="stViewBA" aria-pressed="true">Antes y después</button>
+            <button type="button" id="stViewAB" aria-pressed="false">Comparar propuestas</button>
+          </div>
+          <span class="muted small">La IA solo cambia el piso y los recubrimientos; muros, ventanas y muebles se conservan.</span>
+        </div>
+        <div class="st-stage" id="stStage"></div>
+      </section>
+      <aside class="st-panel">
+        <h3 id="stName"></h3>
+        <p class="muted small" id="stWhy"></p>
+        <div id="stMats"></div>
+        <div class="st-picker" id="stPicker" hidden></div>
+        <h4>Costo de tu remodelación</h4>
+        <div id="stCost"></div>
+        <div class="st-actions">
+          <button class="btn big block" id="stGen" type="button" hidden>✦ Ver en mi foto con IA</button>
+          <button class="btn primary big block" id="stUse" type="button">Usar esta propuesta y cotizar <svg class="ic"><use href="#i-arrow"/></svg></button>
+        </div>
+        <p class="muted small">Precios de referencia de gilsa.com con IVA. Cantidades con 10% de desperdicio; la instalación es aproximada.</p>
+      </aside>
+    </div>
+  </dialog>
+
+  <script src="config.js?v=32"></script>
+  <script src="ai.js?v=32"></script>
+  <script src="segment.js?v=32"></script>
+  <script src="realism.js?v=32"></script>
+  <script src="app.js?v=32"></script>
+  <script src="materials.js?v=32"></script>
+  <script src="ui.js?v=32"></script>
 </body>
 </html>
