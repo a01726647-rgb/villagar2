@@ -1,0 +1,261 @@
+/* Cuentas de clientes: crear cuenta, iniciar sesión y "Mis proyectos".
+ * Con sesión, los proyectos se guardan en la cuenta (Worker de Cloudflare + KV) y se ven en cualquier dispositivo.
+ * Sin sesión (o si las cuentas aún no están activadas), se guardan en este dispositivo (IndexedDB). */
+(function () {
+  const $ = (s) => document.querySelector(s);
+  const TOKEN = 'villagar-token', USER = 'villagar-user';
+  const endpoint = () => ((window.VILLAGAR_CONFIG && window.VILLAGAR_CONFIG.aiEndpoint) || '').trim().replace(/\/+$/, '');
+  let token = localStorage.getItem(TOKEN) || '';
+  let user = null;
+  try { user = JSON.parse(localStorage.getItem(USER) || 'null'); } catch { user = null; }
+  let online = null; // ¿el servidor tiene cuentas? (se revisa al abrir la ventana)
+  let currentId = null; // proyecto abierto (para que "Guardar" actualice en vez de duplicar)
+  let currentWhere = null;
+
+  /* ---------- servidor ---------- */
+  async function api(path, opts = {}) {
+    const base = endpoint();
+    if (!base) throw new Error('Las cuentas todavía no están activadas.');
+    const headers = { ...(opts.body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: 'Bearer ' + token } : {}) };
+    let res;
+    try { res = await fetch(base + path, { method: opts.method || 'GET', headers, body: opts.body ? JSON.stringify(opts.body) : undefined }); }
+    catch { throw new Error('No hay conexión. Revisa tu internet y vuelve a intentar.'); }
+    let data = {};
+    try { data = await res.json(); } catch { /* sin cuerpo */ }
+    if (!res.ok) {
+      if (res.status === 401 && token && !/^\/auth\/(login|signup)$/.test(path)) setSession('', null);
+      const err = new Error((data.error && data.error.message) || 'No se pudo completar (' + res.status + ').');
+      err.status = res.status; throw err;
+    }
+    return data;
+  }
+  async function checkOnline() {
+    if (online !== null) return online;
+    if (!endpoint()) return (online = false);
+    try {
+      const res = await fetch(endpoint() + '/me');
+      online = res.status === 401 || res.status === 200; // 503 = sin activar; 405 = Worker anterior sin cuentas
+    } catch { online = false; }
+    return online;
+  }
+  function setSession(t, u) {
+    token = t || ''; user = u || null;
+    if (token) localStorage.setItem(TOKEN, token); else localStorage.removeItem(TOKEN);
+    if (user) localStorage.setItem(USER, JSON.stringify(user)); else localStorage.removeItem(USER);
+    if (user) {
+      // Para que el formulario de WhatsApp ya venga lleno.
+      let lead = {};
+      try { lead = JSON.parse(localStorage.getItem('villagar-lead') || '{}'); } catch { lead = {}; }
+      localStorage.setItem('villagar-lead', JSON.stringify({ name: lead.name || user.name, phone: lead.phone || user.phone || '' }));
+    }
+    updateHeader();
+  }
+
+  /* ---------- este dispositivo (IndexedDB) ---------- */
+  let dbP = null;
+  function db() {
+    if (!dbP) dbP = new Promise((res, rej) => {
+      const r = indexedDB.open('villagar', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('projects', { keyPath: 'id' });
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
+    });
+    return dbP;
+  }
+  async function local(mode, fn) {
+    const d = await db();
+    return new Promise((res, rej) => {
+      const tx = d.transaction('projects', mode), st = tx.objectStore('projects');
+      const req = fn(st);
+      tx.oncomplete = () => res(req && req.result); tx.onerror = () => rej(tx.error);
+    });
+  }
+  const localList = async () => ((await local('readonly', (s) => s.getAll())) || [])
+    .map(({ id, name, updated, thumb, total }) => ({ id, name, updated, thumb, total, local: true }))
+    .sort((a, b) => b.updated - a.updated);
+  const localGet = (id) => local('readonly', (s) => s.get(id));
+  const localPut = (p) => local('readwrite', (s) => s.put(p));
+  const localDel = (id) => local('readwrite', (s) => s.delete(id));
+
+  /* ---------- guardar / abrir ---------- */
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  async function save(name) {
+    const p = await window.VILLAGAR.exportProject();
+    p.name = name || window.VILLAGAR.projectName();
+    const inAccount = !!token && (await checkOnline());
+    const id = currentId && currentWhere === (inAccount ? 'cuenta' : 'local') ? currentId : newId();
+    if (inAccount) await api('/projects/' + id, { method: 'PUT', body: p });
+    else await localPut({ ...p, id, updated: Date.now() });
+    currentId = id; currentWhere = inAccount ? 'cuenta' : 'local';
+    return inAccount;
+  }
+  async function open(item) {
+    const p = item.local ? await localGet(item.id) : (await api('/projects/' + item.id)).project;
+    if (!p) throw new Error('No encontramos ese proyecto.');
+    closeModal();
+    await window.VILLAGAR.importProject(p);
+    currentId = item.id; currentWhere = item.local ? 'local' : 'cuenta';
+  }
+  /** Al entrar, los proyectos guardados en este dispositivo se suben a la cuenta. */
+  async function uploadLocal() {
+    const items = await localList();
+    for (const it of items) {
+      const p = await localGet(it.id);
+      try { await api('/projects/' + it.id, { method: 'PUT', body: p }); await localDel(it.id); } catch { break; }
+    }
+    if (currentWhere === 'local') currentWhere = 'cuenta';
+  }
+
+  /* ---------- ventana ---------- */
+  const modal = () => $('#accModal');
+  function closeModal() { const m = modal(); if (m.open) m.close(); }
+  function msg(text, kind) {
+    const el = $('#accMsg');
+    el.hidden = !text; el.textContent = text || ''; el.className = 'acc-msg ' + (kind || '');
+  }
+  function view(name) {
+    ['login', 'signup', 'account', 'save'].forEach((v) => ($('#acc-' + v).hidden = v !== name));
+    $('#accTitle').textContent = { login: 'Iniciar sesión', signup: 'Crear cuenta', account: 'Mi cuenta', save: 'Guardar proyecto' }[name];
+    msg('');
+  }
+  async function openModal(which) {
+    const m = modal();
+    if (!m.open) m.showModal();
+    const ok = await checkOnline();
+    $('#accOffline').hidden = ok;
+    if (which === 'save') return showSave();
+    if (token && user) return showAccount();
+    view(which === 'signup' ? 'signup' : 'login');
+  }
+  function showSave() {
+    view('save');
+    $('#saveName').value = window.VILLAGAR.projectName();
+    const inAccount = !!token && online;
+    $('#saveWhere').textContent = inAccount
+      ? `Se guardará en tu cuenta (${user.email}). Lo podrás abrir desde cualquier celular o computadora.`
+      : 'Se guardará en este dispositivo.' + (online ? ' Inicia sesión o crea una cuenta para verlo en cualquier celular o computadora.' : '');
+    $('#saveLogin').hidden = inAccount || !online;
+    setTimeout(() => $('#saveName').select(), 50);
+  }
+  const fmtMoney = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 });
+  const fmtDate = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', year: 'numeric' });
+  async function showAccount() {
+    view('account');
+    $('#accHello').textContent = user ? `Hola, ${user.name.split(' ')[0]}` : '';
+    $('.acc-user').hidden = !user;
+    $('#accEmail').textContent = user ? user.email : '';
+    $('#accLogout').hidden = !user;
+    $('#accLoginCta').hidden = !!user || !online;
+    await renderProjects();
+  }
+  async function renderProjects() {
+    const list = $('#accProjects');
+    list.innerHTML = '<p class="muted small">Cargando tus proyectos…</p>';
+    let items = [];
+    try {
+      const [remote, loc] = await Promise.all([
+        token && online ? api('/projects').then((d) => d.projects).catch((e) => { msg(e.message, 'warn'); return []; }) : [],
+        localList().catch(() => []),
+      ]);
+      items = [...remote, ...loc];
+    } catch (e) { msg(e.message, 'warn'); }
+    list.innerHTML = '';
+    if (!items.length) {
+      list.innerHTML = '<p class="muted small">Aún no tienes proyectos guardados. Cuando termines un diseño, presiona <b>Guardar proyecto</b>.</p>';
+      return;
+    }
+    for (const it of items) {
+      const row = document.createElement('div');
+      row.className = 'acc-proj';
+      const img = document.createElement('img'); img.alt = ''; if (it.thumb) img.src = it.thumb;
+      const info = document.createElement('div');
+      const b = document.createElement('b'); b.textContent = it.name;
+      const small = document.createElement('span'); small.className = 'muted small';
+      small.textContent = `${fmtDate.format(new Date(it.updated))}${it.total ? ' · ' + fmtMoney.format(it.total) : ''}${it.local ? ' · en este dispositivo' : ''}`;
+      info.append(b, small);
+      const openB = document.createElement('button'); openB.type = 'button'; openB.className = 'btn primary small'; openB.textContent = 'Abrir';
+      openB.onclick = async () => {
+        openB.disabled = true; openB.textContent = 'Abriendo…';
+        try { await open(it); } catch (e) { msg(e.message, 'warn'); openB.disabled = false; openB.textContent = 'Abrir'; }
+      };
+      const delB = document.createElement('button'); delB.type = 'button'; delB.className = 'btn ghost small'; delB.textContent = 'Borrar';
+      delB.onclick = async () => {
+        if (!confirm(`¿Borrar "${it.name}"?`)) return;
+        try { if (it.local) await localDel(it.id); else await api('/projects/' + it.id, { method: 'DELETE' }); if (currentId === it.id) currentId = null; renderProjects(); }
+        catch (e) { msg(e.message, 'warn'); }
+      };
+      const acts = document.createElement('div'); acts.className = 'acc-actions'; acts.append(openB, delB);
+      row.append(img, info, acts);
+      list.appendChild(row);
+    }
+  }
+  function updateHeader() {
+    const b = $('#accBtn');
+    const t = $('#accBtnText'); if (t) t.textContent = user ? 'Mi cuenta' : 'Iniciar sesión';
+  }
+  async function busy(btn, fn) {
+    const t = btn.textContent; btn.disabled = true; btn.textContent = 'Un momento…';
+    try { await fn(); } catch (e) { msg(e.message, 'warn'); } finally { btn.disabled = false; btn.textContent = t; }
+  }
+  let afterLogin = null; // p. ej. guardar el proyecto después de entrar
+  async function loggedIn(d) {
+    setSession(d.token, d.user);
+    await uploadLocal().catch(() => {});
+    if (afterLogin) { const f = afterLogin; afterLogin = null; return f(); }
+    showAccount();
+  }
+
+  function init() {
+    if (!$('#accModal')) return;
+    updateHeader();
+    $('#accBtn').onclick = (e) => { e.preventDefault(); openModal(); };
+    $('#accClose').onclick = closeModal;
+    modal().addEventListener('click', (e) => { if (e.target === modal()) closeModal(); });
+    document.querySelectorAll('[data-acc-view]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); if (a.dataset.accView === 'account') showAccount(); else view(a.dataset.accView); }));
+    $('#acc-login').onsubmit = (e) => {
+      e.preventDefault();
+      busy(e.submitter || $('#acc-login button[type=submit]'), async () => {
+        const d = await api('/auth/login', { method: 'POST', body: { email: $('#loginEmail').value, password: $('#loginPass').value } });
+        $('#loginPass').value = '';
+        await loggedIn(d);
+      });
+    };
+    $('#acc-signup').onsubmit = (e) => {
+      e.preventDefault();
+      const pass = $('#signPass').value;
+      if (pass.length < 8) return msg('La contraseña debe tener al menos 8 caracteres.', 'warn');
+      if (!$('#signPrivacy').checked) return msg('Acepta el aviso de privacidad para crear tu cuenta.', 'warn');
+      busy(e.submitter || $('#acc-signup button[type=submit]'), async () => {
+        const d = await api('/auth/signup', { method: 'POST', body: { name: $('#signName').value, email: $('#signEmail').value, phone: $('#signPhone').value, password: pass } });
+        $('#signPass').value = '';
+        await loggedIn(d);
+      });
+    };
+    $('#accLogout').onclick = async () => {
+      try { await api('/auth/logout', { method: 'POST' }); } catch { /* ya expirada */ }
+      setSession('', null); currentId = null; view('login');
+    };
+    $('#accLoginCta').onclick = () => view('login');
+    $('#acc-save').onsubmit = (e) => {
+      e.preventDefault();
+      busy(e.submitter || $('#acc-save button[type=submit]'), async () => {
+        const inAccount = await save($('#saveName').value.trim());
+        await showAccount();
+        msg(inAccount ? '✓ Guardado en tu cuenta.' : '✓ Guardado en este dispositivo.', 'ok');
+      });
+    };
+    $('#saveLogin').onclick = () => {
+      const name = $('#saveName').value.trim();
+      afterLogin = async () => { const inAccount = await save(name); await showAccount(); msg(inAccount ? '✓ Guardado en tu cuenta.' : '✓ Guardado en este dispositivo.', 'ok'); };
+      view('login');
+    };
+    const sb = $('#saveBtn');
+    if (sb) sb.onclick = () => {
+      if (!window.VILLAGAR || !window.VILLAGAR.hasDesign()) return alert('Elige al menos un producto antes de guardar.');
+      openModal('save');
+    };
+    // Revisa la sesión guardada.
+    if (token) checkOnline().then((ok) => ok && api('/me').then((d) => setSession(token, d.user)).catch(() => {}));
+  }
+  window.ACCOUNT = { open: openModal };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+})();

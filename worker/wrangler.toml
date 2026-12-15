@@ -15,3 +15,11 @@ simple = { limit = 6, period = 60 }
 
 # La clave NO va aquí. Guárdala en el panel (Settings → Variables and Secrets) como OPENAI_API_KEY
 # o con:  npx wrangler secret put OPENAI_API_KEY
+
+# Cuentas de clientes y proyectos guardados (Workers KV). Para activarlas:
+#   1) npx wrangler kv namespace create DB
+#   2) pega aquí el "id" que te da ese comando y quita el # de las 3 líneas de abajo
+#   3) npx wrangler deploy
+# [[kv_namespaces]]
+# binding = "DB"
+# id = "PEGA_AQUI_EL_ID"

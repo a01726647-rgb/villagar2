@@ -1,5 +1,8 @@
-// Worker de Cloudflare: recibe la foto y los productos desde la app y se los manda a OpenAI
-// (edición de imágenes) agregando la clave secreta OPENAI_API_KEY. No guarda fotos ni registros.
+// Worker de Cloudflare:
+//  · POST /            → recibe la foto y los productos y se los manda a OpenAI (edición de imágenes) con OPENAI_API_KEY.
+//  · /auth/*, /me, /projects → cuentas de clientes y proyectos guardados (necesita el KV "DB" en wrangler.toml).
+// La IA no guarda fotos; solo se guardan los proyectos que el cliente decide guardar en su cuenta.
+import { handleAccounts } from './accounts.js';
 const DEFAULT_MODEL = 'gpt-image-2';
 const DEFAULT_QUALITY = 'low'; // low | medium | high
 const DEFAULT_ORIGINS = 'https://a01726647-rgb.github.io,https://villagar.xyz,https://www.villagar.xyz,http://localhost:3000';
@@ -11,8 +14,8 @@ export default {
     const allowed = (env.ALLOWED_ORIGINS || DEFAULT_ORIGINS).split(',').map((s) => s.trim()).includes(origin);
     const cors = {
       'Access-Control-Allow-Origin': allowed ? origin : 'null',
-      'Access-Control-Allow-Methods': 'POST, OPTIONS',
-      'Access-Control-Allow-Headers': 'Content-Type',
+      'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
+      'Access-Control-Allow-Headers': 'Content-Type, Authorization',
       'Access-Control-Max-Age': '86400',
       Vary: 'Origin',
     };
@@ -21,6 +24,8 @@ export default {
 
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     if (!allowed) return json(403, 'Origen no permitido');
+    const path = new URL(request.url).pathname.replace(/\/+$/, '');
+    if (/^\/(auth|me|projects)(\/|$)/.test(path)) return handleAccounts(request, env, path, cors);
     if (request.method !== 'POST') return json(405, 'Usa POST');
     if (!env.OPENAI_API_KEY) return json(500, 'Falta guardar OPENAI_API_KEY en el Worker');
     const len = +request.headers.get('Content-Length') || 0;
