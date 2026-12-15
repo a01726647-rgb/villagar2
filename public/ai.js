@@ -56,12 +56,8 @@
       if (it.where === 'muro' && space === 'cocina') {
         return `- Imagen ${n} = SALPICADERO DE COCINA: "${p.name}"${size(p)}. Ponlo solo en la pared entre la cubierta y las alacenas (o hasta 60 cm sobre la cubierta), como se instala en una cocina real. No toques muebles, aparatos, ventanas ni el resto de las paredes.`;
       }
-      if (it.where === 'muro' && space !== 'bano') {
-        // En oficinas, salas, recámaras, etc. el recubrimiento va en una pared de acento, no en todo el cuarto.
-        return `- Imagen ${n} = PARED DE ACENTO: "${p.name}"${size(p)}. Recubre SOLO la pared principal (la más grande y visible de frente), de esquina a esquina y del piso al techo, como un muro decorativo. Las demás paredes se quedan como están. No toques techo, puertas, ventanas, pantallas, cuadros, apagadores ni muebles.`;
-      }
       if (it.where === 'muro') {
-        return `- Imagen ${n} = PAREDES: "${p.name}"${size(p)}. Recubre TODAS las paredes visibles, de esquina a esquina y del zoclo hasta el techo. No toques techo, puertas, ventanas, pantallas, apagadores ni muebles.`;
+        return `- Imagen ${n} = PAREDES Y TECHO: "${p.name}"${size(p)}. Recubre TODAS las paredes visibles Y TAMBIÉN EL TECHO completo, de esquina a esquina y del piso hasta el techo, con piezas reales siguiendo el plano de cada superficie (en el techo las juntas siguen su perspectiva hacia el fondo). Lámparas, rejillas, plafones, puertas, ventanas, pantallas, cuadros, apagadores y muebles quedan igual, encima del recubrimiento.`;
       }
       const how = OBJ[p.cat] || 'Colócalo una sola vez, en el lugar más lógico del baño.';
       return `- Imagen ${n} = ${(OBJ_NAME[p.cat] || 'PRODUCTO').toUpperCase()}: "${p.name}"${p.formato ? ` (medidas ${p.formato})` : ''}. ${how}`;

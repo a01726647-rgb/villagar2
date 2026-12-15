@@ -457,7 +457,7 @@ async function applyProduct(p) {
     // Vista rápida: si el análisis encontró el piso o las paredes, el material se ve al instante.
     if (!layer.regions && state.segP) {
       const seg = await state.segP.catch(() => null);
-      if (seg && seg[kind] && seg[kind].length) layer.regions = seg[kind];
+      if (seg && seg[kind] && seg[kind].length) layer.regions = zonesFor(seg, kind);
     }
     render();
     return;
@@ -482,7 +482,7 @@ async function applyProduct(p) {
       if (!known && state.segP) {
         setHint(`Buscando ${kind === 'piso' ? 'el piso' : 'las paredes'} en tu foto…`);
         const seg = await state.segP;
-        regions = seg && seg[kind] && seg[kind].length ? seg[kind] : null;
+        regions = seg && seg[kind] && seg[kind].length ? zonesFor(seg, kind) : null;
       }
       // Mientras esperábamos, pudo haberse creado la capa (doble toque).
       layer = state.layers.find((l) => l.type === 'superficie' && l.kind === kind);
@@ -1073,6 +1073,11 @@ function objectRect(l) {
   return { x: l.x * W - w / 2, y: l.y * H - h / 2, w, h };
 }
 
+/** Zonas donde va una superficie. El recubrimiento de pared también cubre el techo (salvo el salpicadero de cocina). */
+function zonesFor(seg, kind) {
+  if (kind !== 'muro' || roomSpace() === 'cocina') return seg[kind];
+  return seg.muro.concat(seg.techo || []);
+}
 /** Pared (zona detectada o marcada) que contiene un punto: para poner espejos y accesorios en su perspectiva. */
 function wallAt(u, v) {
   const walls = (state.seg && state.seg.muro) || [];
@@ -1268,9 +1273,11 @@ function defaultQty(l) {
   if (l.type === 'objeto') return 1;
   const sameKind = state.layers.filter((x) => x.type === 'superficie' && x.kind === l.kind);
   const [a, b] = surfaceSize(l.kind);
-  const area = a * b;
-  // Si hay varias zonas del mismo tipo, por omisión se reparte el área de la pared/piso por zona.
-  return l.kind === 'piso' ? area / sameKind.length : area;
+  const { l: L, w: Wd, h: Hh } = state.dims;
+  // Paredes: todas las paredes y el techo (en cocina, solo el salpicadero de la pared principal).
+  const area = l.kind === 'muro' && roomSpace() !== 'cocina' ? 2 * (L + Wd) * Hh + L * Wd : a * b;
+  // Si hay varias zonas del mismo tipo, por omisión se reparte el área por zona.
+  return l.kind === 'piso' || roomSpace() !== 'cocina' ? area / sameKind.length : area;
 }
 
 /** Costo aproximado de instalación por m² (pisos y paredes) o por pieza (productos de baño), desde config.js. */
@@ -1676,7 +1683,7 @@ function go(step) {
 function readDims() {
   state.dims = { l: parseFloat($('#dimL').value) || 0, w: parseFloat($('#dimW').value) || 0, h: parseFloat($('#dimH').value) || 0 };
   const { l, w, h } = state.dims;
-  $('#areaInfo').textContent = l && w ? `Piso: ${fmtNum(l * w)} m² · Pared principal (largo × alto): ${fmtNum(l * h)} m² · Todas las paredes: ${fmtNum(2 * (l + w) * h)} m²` : '';
+  $('#areaInfo').textContent = l && w ? `Piso: ${fmtNum(l * w)} m² · Pared principal (largo × alto): ${fmtNum(l * h)} m² · Todas las paredes: ${fmtNum(2 * (l + w) * h)} m² · Paredes + techo: ${fmtNum(2 * (l + w) * h + l * w)} m²` : '';
 
 }
 

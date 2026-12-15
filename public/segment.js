@@ -142,6 +142,26 @@ const SEG = (() => {
     return { quad, mask: maskCanvas(seg, pix), widthFrac: 1 };
   }
 
+  /** Techo: como el piso pero al revés (la orilla lejana es la de abajo, junto a las paredes). */
+  function ceilingRegion(seg, comps) {
+    const { w, h } = seg;
+    const pix = comps.flat();
+    const bot = new Array(w).fill(-1);
+    let yt = h;
+    for (const p of pix) { const x = p % w, y = (p / w) | 0; if (y > bot[x]) bot[x] = y; if (y < yt) yt = y; }
+    const cols = [];
+    for (let x = 0; x < w; x++) if (bot[x] >= 0) cols.push(x);
+    if (cols.length < w * 0.15) return null;
+    const x0 = cols[0], x1 = cols[cols.length - 1] + 1;
+    const yb = Math.max(...cols.map((x) => bot[x])) + 1; // el cuadrilátero debe cubrir toda la máscara
+    if (yb - yt < h * 0.04) return null;
+    const horizon = Math.max(yb + (yb - yt) * 0.6, h * 0.6);
+    const vx = (x0 + x1) / 2;
+    const t = (horizon - yt) / Math.max(1e-3, horizon - yb);
+    const quad = [[vx + (x0 - vx) * t, yt], [vx + (x1 - vx) * t, yt], [x1, yb], [x0, yb]].map(([x, y]) => [x / w, y / h]);
+    return { quad, mask: maskCanvas(seg, pix), widthFrac: 1 };
+  }
+
   /** Paredes: cada plano se separa por los quiebres de la línea pared-techo (esquinas del cuarto).
    *  La perspectiva solo se toma de orillas confiables: donde la pared toca el techo o el piso. */
   function wallRegions(seg, comps) {
@@ -317,10 +337,13 @@ const SEG = (() => {
     const floorComps = components(seg, FLOOR, 0.01);
     const floor = floorComps.length ? floorRegion(seg, floorComps) : null;
     const walls = wallRegions(seg, components(seg, WALL, 0.01));
+    const ceilComps = components(seg, CEILING, 0.01);
+    const ceiling = ceilComps.length ? ceilingRegion(seg, ceilComps) : null;
     const count = (c) => seg.lab.reduce((n, v) => n + (v === c), 0);
     return {
       piso: floor ? [floor] : [],
       muro: walls,
+      techo: ceiling ? [ceiling] : [],
       objetos: fixtures(seg),
       lineaPiso: floorLine(seg),
       medidas: medidas(seg, (src.naturalWidth || src.videoWidth || src.width) / (src.naturalHeight || src.videoHeight || src.height), opts.focal35),
