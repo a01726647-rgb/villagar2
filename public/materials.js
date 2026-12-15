@@ -1,7 +1,7 @@
 /* Villagar — «Prueba tus materiales».
  * Estudio a pantalla completa sobre la foto del cliente:
- *  - 3 propuestas de diseño (piso + paredes/techo) con productos reales de Gilsa, elegidas según los tonos de la foto
- *    y el tipo de espacio, cada una creada con la IA real (el mismo Worker y modelo que el visualizador).
+ *  - 3 propuestas de diseño formales (piso + paredes/techo) con paletas de colores que contrastan, con productos reales
+ *    de Gilsa adecuados al tipo de espacio, cada una creada con la IA real (el mismo Worker y modelo que el visualizador).
  *  - Cambiar materiales: cada cambio crea "Mi combinación", que también se ve con IA en la misma foto.
  *  - Antes y después interactivo, y comparación lado a lado de dos propuestas.
  *  - Precio por m² de cada producto y costo de la remodelación (materiales, desperdicio, instalación).
@@ -14,26 +14,6 @@
   if (!dlg) return;
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-
-  /* ---------- 1. Tonos de la foto ---------- */
-  function zone(d, W, y0, y1) {
-    let r = 0, g = 0, b = 0, n = 0;
-    for (let y = Math.floor(y0); y < Math.floor(y1); y++) for (let x = Math.floor(W * 0.15); x < Math.floor(W * 0.85); x++) {
-      const i = (y * W + x) * 4; r += d[i]; g += d[i + 1]; b += d[i + 2]; n++;
-    }
-    return [r / n, g / n, b / n];
-  }
-  function tones(photo) {
-    try {
-      const W = 64, H = Math.max(16, Math.round(W * (photo.naturalHeight || photo.height) / (photo.naturalWidth || photo.width)));
-      const c = document.createElement('canvas'); c.width = W; c.height = H;
-      const g = c.getContext('2d', { willReadFrequently: true });
-      g.drawImage(photo, 0, 0, W, H);
-      const d = g.getImageData(0, 0, W, H).data, all = zone(d, W, 0, H);
-      const lum = (0.299 * all[0] + 0.587 * all[1] + 0.114 * all[2]) / 255, warmth = (all[0] - all[2]) / 255;
-      return { warm: warmth > 0.07, cool: warmth < -0.015, light: lum > 0.5 };
-    } catch { return { warm: false, cool: false, light: true }; }
-  }
 
   /* ---------- 2. Productos reales para cada propuesta ---------- */
   const LOOK = {
@@ -76,27 +56,28 @@
     return p;
   }
 
+  /** 3 paletas formales con colores que contrastan entre sí (no tres versiones del mismo blanco). */
   function proposals() {
-    const t = tones(state.photo), used = new Set();
-    const warm = t.warm;
+    const used = new Set();
+    const wet = space() === 'bano' || isKitchen(); // en baño y cocina no va panel de madera en los muros
     const plan = [
-      { id: 'elegante', name: 'Elegante', q: 0.72,
-        why: warm ? 'Tipo mármol en tonos cálidos y formato grande: luminoso y de hotel boutique, en armonía con la luz cálida de tu foto.'
-          : 'Tipo mármol blanco y gris en formato grande: refleja la luz y hace que el espacio se vea más amplio.',
-        piso: { colors: warm ? ['Beige', 'Blanco'] : ['Blanco', 'Gris'], look: 'marmol', finish: ['Pulido', 'Brillante', 'Satinado'], big: true },
-        muro: { colors: warm ? ['Beige', 'Blanco'] : ['Blanco'], look: 'marmol', finish: ['Mate', 'Satinado', 'Brillante'] } },
-      { id: 'armonia', name: 'En armonía con tu foto', q: 0.45,
-        why: warm ? 'Piso tipo madera con paredes claras: sigue los tonos cálidos que ya tiene tu espacio, para un cambio natural.'
-          : 'Piso gris tipo concreto con paredes claras y mate: contemporáneo y sobrio, acorde a los tonos fríos de tu espacio.',
-        piso: warm ? { colors: ['Café', 'Beige'], look: 'madera' } : { colors: ['Gris'], look: 'cemento', finish: ['Mate'], big: true },
-        muro: { colors: warm ? ['Blanco', 'Beige'] : ['Blanco', 'Gris'], finish: ['Mate', 'Satinado'] } },
-      { id: 'precio', name: 'Mejor precio', q: 0.04,
-        why: 'Los materiales más accesibles que siguen combinando entre sí: tonos claros y neutros, una base que nunca falla.',
-        piso: { colors: ['Blanco', 'Beige', 'Gris'] },
-        muro: { colors: ['Blanco'] } },
+      { id: 'ejecutiva', name: 'Ejecutiva cálida', q: 0.45, palette: ['#6b4a32', '#d9c8ad'],
+        why: 'Piso tipo madera en tono nogal con paredes beige: cálido, sobrio y elegante, como una oficina directiva o una sala de recepción.',
+        piso: { colors: ['Café'], look: 'madera' },
+        muro: { colors: ['Beige'], finish: ['Mate', 'Satinado'], cats: ['muro-porcelanico', 'muro-ceramico', 'piedra-natural'] } },
+      { id: 'corporativa', name: wet ? 'Gris grafito' : 'Gris y madera', q: 0.45, palette: wet ? ['#5d6063', '#9a9c9e'] : ['#7d8083', '#8a5f3e'],
+        why: wet ? 'Piso gris oscuro tipo concreto con paredes gris claro mate: contemporáneo, formal y fácil de mantener.'
+          : 'Piso gris tipo concreto en formato grande con muros de panel de madera: el estilo de los corporativos y salas de juntas modernas.',
+        piso: { colors: ['Gris'], look: 'cemento', finish: ['Mate'], big: true },
+        muro: wet ? { colors: ['Gris'], finish: ['Mate', 'Satinado'], cats: ['muro-porcelanico', 'muro-ceramico'] }
+          : { colors: ['Café'], cats: ['panel-wpc'] } },
+      { id: 'contraste', name: 'Mármol y negro', q: 0.5, palette: ['#1e1e1e', '#ecebe7'],
+        why: 'Piso negro tipo mármol con paredes de mármol blanco en formato grande: contraste de alto nivel, propio de lobbies y hoteles de lujo.',
+        piso: { colors: ['Negro'], look: 'marmol', finish: ['Pulido', 'Brillante', 'Satinado'], big: true },
+        muro: { colors: ['Blanco'], look: 'marmol', big: true, cats: ['muro-porcelanico', 'muro-ceramico', 'muro-gres'] } },
     ];
     return plan.map((s) => ({
-      id: s.id, name: s.name, why: s.why, custom: false, status: 'idle', url: '', error: '',
+      id: s.id, name: s.name, why: s.why, palette: s.palette, custom: false, status: 'idle', url: '', error: '',
       items: { piso: choose('piso', s.piso, s.q, used), muro: choose('muro', s.muro, s.q, used) },
     }));
   }
@@ -196,7 +177,7 @@
     $('#stLooks').innerHTML = S.looks.map((l, i) => `
       <button type="button" class="st-look${i === S.active ? ' on' : ''}" data-i="${i}" aria-pressed="${i === S.active}">
         <span class="st-thumb">${thumb(l)}</span>
-        <span class="st-lname">${esc(l.name)}</span>
+        <span class="st-lname"><span class="st-pal" aria-hidden="true">${['piso', 'muro'].filter((k) => l.items[k]).map((k) => `<img src="${esc(l.items[k].img)}" alt="">`).join('')}</span>${esc(l.name)}</span>
         <span class="st-lmeta"><b>${fmt.format(cost(l).total)}</b> · ${stateText(l)}</span>
       </button>`).join('');
   }

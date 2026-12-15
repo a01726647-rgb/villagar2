@@ -551,3 +551,7 @@ html.studio-on { overflow: hidden; }
   .st-head .eyebrow::before { display: none; }
   .st-head h2 { font-size: 1.3rem; }
 }
+.st-lname { display: flex; align-items: center; gap: .45rem; }
+.st-pal { display: inline-flex; flex: none; }
+.st-pal img { width: 20px; height: 20px; border-radius: 50%; object-fit: cover; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--line-2); }
+.st-pal img + img { margin-left: -6px; }
