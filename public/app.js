@@ -2027,6 +2027,7 @@ function init() {
   $('#cameraInput').onchange = onFile;
   $('#fileInput').onchange = onFile;
   $('#videoInput').onchange = onFile;
+  $('#videoFileInput').onchange = onFile;
   $('#videoBtn').onclick = onVideoBtn;
   if (!videoMime() || !HTMLCanvasElement.prototype.captureStream) $('#videoBtn').hidden = true;
   setupDrop();
