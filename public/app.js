@@ -2064,6 +2064,85 @@ function sampleRoom() {
   return c;
 }
 
+/* ---------- proyectos guardados (cuenta del cliente o este dispositivo) ---------- */
+function jpegOf(src, max, q) {
+  const w0 = src.naturalWidth || src.width, h0 = src.naturalHeight || src.height;
+  const sc = Math.min(1, max / Math.max(w0, h0));
+  const c = document.createElement('canvas'); c.width = Math.round(w0 * sc); c.height = Math.round(h0 * sc);
+  c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+  return c.toDataURL('image/jpeg', q);
+}
+const SPACE_NAMES = { otros: 'Otro espacio', bano: 'Baño' };
+/** Todo lo necesario para volver a abrir el diseño: foto, productos, medidas y la imagen final. */
+async function exportProject() {
+  if (!state.photo) throw new Error('Primero sube la foto de tu espacio.');
+  if (!state.layers.length) throw new Error('Elige al menos un producto antes de guardar.');
+  if (!state.finalImage) renderSummary();
+  const photo = jpegOf(state.photo, 1600, 0.85);
+  let result = '', thumb = '';
+  if (state.finalImage) {
+    const im = await loadImg(state.finalImage);
+    result = jpegOf(im, 1400, 0.82); thumb = jpegOf(im, 320, 0.7);
+  } else thumb = jpegOf(state.photo, 320, 0.7);
+  const ids = state.layers.map((l) => l.id);
+  const aiOk = !!(state.ai && state.ai.status === 'ok' && state.finalImage === state.ai.url);
+  return {
+    photo, result, thumb,
+    total: totals(lines()).total,
+    data: {
+      v: 1, space: state.space, roomType: state.roomType, dims: { ...state.dims }, aiOk,
+      layers: state.layers.map((l) => ({
+        type: l.type, kind: l.kind, product: l.product.id,
+        x: l.x, y: l.y, w: l.w, quad: l.quad, manual: l.type === 'superficie' && !l.regions,
+      })),
+      qty: Object.fromEntries(Object.entries(state.qty).map(([id, v]) => [ids.indexOf(+id), v]).filter(([i]) => i >= 0)),
+    },
+    names: state.layers.map((l) => niceName(l.product)),
+  };
+}
+function projectName() {
+  const n = state.layers.length;
+  return `${SPACE_NAMES[state.space] || 'Mi espacio'} · ${n} producto${n === 1 ? '' : 's'}`;
+}
+/** Vuelve a abrir un proyecto guardado. */
+async function importProject(p) {
+  const d = p.data || {};
+  const img = await loadImg(p.photo);
+  state.layers = []; state.qty = {}; state.selected = null; state.ai = null; state.versions = []; state.marked = {};
+  setPhoto(img, false);
+  if (d.space) {
+    const b = document.querySelector(`#spaceChips button[data-space="${d.space}"]`);
+    if (b) b.click();
+    state.spaceByUser = true;
+  }
+  if (d.roomType) { state.roomType = d.roomType; state.roomByUser = true; $('#roomType').value = d.roomType; }
+  if (d.dims) { $('#dimL').value = d.dims.l; $('#dimW').value = d.dims.w; $('#dimH').value = d.dims.h; state.dimsByUser = true; readDims(); }
+  if (state.segP) await state.segP.catch(() => null);
+  if (d.dims) { $('#dimL').value = d.dims.l; $('#dimW').value = d.dims.w; $('#dimH').value = d.dims.h; readDims(); }
+  const newIds = [];
+  for (const sl of d.layers || []) {
+    const prod = state.catalog.products.find((x) => x.id === sl.product);
+    if (!prod) { newIds.push(null); continue; }
+    if (sl.type === 'superficie' && sl.manual && sl.quad) state.marked[sl.kind] = sl.quad.map((q) => q.slice());
+    state.selected = null;
+    await applyProduct(prod);
+    if (state.marking) finishWithSuggested();
+    const layer = state.layers.find((l) => l.product === prod);
+    if (layer && layer.type === 'objeto' && !aiMode() && sl.w) Object.assign(layer, { x: sl.x, y: sl.y, w: sl.w });
+    newIds.push(layer ? layer.id : null);
+  }
+  for (const [i, v] of Object.entries(d.qty || {})) if (newIds[+i] != null) state.qty[newIds[+i]] = v;
+  if (p.result && d.aiOk) {
+    // La foto con IA ya se pagó cuando se creó: la reutilizamos en vez de pedir otra.
+    const im = await loadImg(p.result);
+    const job = { key: aiKey(), status: 'ok', url: p.result, error: '', img: im, layers: state.layers.map((l) => ({ ...l })), qty: { ...state.qty } };
+    aiCache.set(job.key, job); addVersion(job);
+  }
+  state.selected = null;
+  go(3);
+}
+window.VILLAGAR = { exportProject, importProject, projectName, hasDesign: () => !!(state.photo && state.layers.length) };
+
 let downloads = null;
 function init() {
   readDims();

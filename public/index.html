@@ -10,7 +10,7 @@
   <link rel="preload" href="fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/cormorant-garamond-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='6' fill='%2314261d'/%3E%3Cpath d='M11 11l9 18 9-18' fill='none' stroke='%23fff' stroke-width='2.4'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="styles.css?v=33">
+  <link rel="stylesheet" href="styles.css?v=34">
 </head>
 <body data-step="1">
   <!-- Íconos -->
@@ -20,6 +20,8 @@
     <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="9" cy="9.5" r="1.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m4 18 5.5-5.5 4 4 2.5-2.5L20 18" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
     <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V4m0 0L7.5 8.5M12 4l4.5 4.5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-video" viewBox="0 0 24 24"><path d="M4 7a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1zm12 3.5 4-2.5v8l-4-2.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm-7 8c.8-3.5 3.6-5.5 7-5.5s6.2 2 7 5.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M5 4h11l3 3v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1zm3 0v5h7V4M8 20v-6h8v6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
     <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="i-print" viewBox="0 0 24 24"><path d="M7 9V4h10v5M7 17H5a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-2M7 14h10v6H7z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></symbol>
     <symbol id="i-bath" viewBox="0 0 24 24"><path d="M3 12h18v2a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5v-2Zm3 0V6a2 2 0 0 1 3.7-1M7 19l-1 2m11-2 1 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
@@ -51,6 +53,7 @@
         <a href="#materiales">Prueba tus materiales</a>
         <a href="#proyectos">Proyectos</a>
         <a href="#contacto">Contacto</a>
+        <a class="nav-account" id="accBtn" href="#cuenta"><svg class="ic"><use href="#i-user"/></svg> <span id="accBtnText">Iniciar sesión</span></a>
         <a class="btn primary nav-cta" href="#disenar">Diseña tu espacio</a>
       </nav>
       <button class="nav-toggle" id="navToggle" type="button" aria-label="Abrir menú" aria-expanded="false" aria-controls="mainNav"><svg class="ic"><use href="#i-menu"/></svg></button>
@@ -232,7 +235,7 @@
             <p class="error" id="step1Error" hidden></p>
             <p class="studio-note" id="studioNote" hidden>✦ Sube tu foto y continúa: te mostraremos tus materiales y 3 propuestas de diseño.</p>
             <button class="btn primary big block" id="toStep2" type="button">Continuar a acabados <svg class="ic"><use href="#i-arrow"/></svg></button>
-            <p class="fineprint"><svg class="ic"><use href="#i-shield"/></svg> Tu fotografía solo se utiliza para generar la visualización y no se almacena.</p>
+            <p class="fineprint"><svg class="ic"><use href="#i-shield"/></svg> Tu fotografía solo se utiliza para generar la visualización y no se almacena, salvo que tú guardes el proyecto.</p>
           </div>
         </div>
       </section>
@@ -331,6 +334,7 @@
             <h3 class="summary-title">Tu espacio, renovado</h3>
           </div>
           <div class="row wrap no-print">
+            <button class="btn" id="saveBtn" type="button"><svg class="ic"><use href="#i-save"/></svg> Guardar proyecto</button>
             <button class="btn" id="downloadBtn" type="button"><svg class="ic"><use href="#i-download"/></svg> Descargar imagen</button>
             <button class="btn" id="videoBtn" type="button"><svg class="ic"><use href="#i-video"/></svg> Video antes/después</button>
             <button class="btn" id="printBtn" type="button"><svg class="ic"><use href="#i-print"/></svg> Imprimir / PDF</button>
@@ -501,12 +505,62 @@
     </div>
   </dialog>
 
-  <script src="config.js?v=33"></script>
-  <script src="ai.js?v=33"></script>
-  <script src="segment.js?v=33"></script>
-  <script src="realism.js?v=33"></script>
-  <script src="app.js?v=33"></script>
-  <script src="materials.js?v=33"></script>
-  <script src="ui.js?v=33"></script>
+  <!-- CUENTA: iniciar sesión, crear cuenta, mis proyectos -->
+  <dialog class="acc-modal" id="accModal" aria-labelledby="accTitle">
+    <div class="acc-head">
+      <h3 id="accTitle">Iniciar sesión</h3>
+      <button class="acc-x" id="accClose" type="button" aria-label="Cerrar">×</button>
+    </div>
+    <p class="acc-msg" id="accMsg" role="status" hidden></p>
+    <p class="acc-offline small" id="accOffline" hidden>Las cuentas se están activando. Mientras tanto, tus proyectos se guardan en este dispositivo.</p>
+
+    <form id="acc-login" class="acc-form" novalidate>
+      <label>Correo<input id="loginEmail" type="email" autocomplete="email" required></label>
+      <label>Contraseña<input id="loginPass" type="password" autocomplete="current-password" required></label>
+      <button class="btn primary" type="submit">Iniciar sesión</button>
+      <p class="small">¿No tienes cuenta? <a href="#" data-acc-view="signup">Crea una gratis</a></p>
+      <p class="muted small">¿Olvidaste tu contraseña? Escríbenos a servicio al cliente y te ayudamos.</p>
+      <p class="small"><a href="#" data-acc-view="account">Ver proyectos guardados en este dispositivo</a></p>
+    </form>
+
+    <form id="acc-signup" class="acc-form" novalidate hidden>
+      <p class="muted small">Guarda tus diseños y cotizaciones, y ábrelos desde cualquier celular o computadora.</p>
+      <label>Nombre<input id="signName" autocomplete="name" maxlength="60" required></label>
+      <label>Correo<input id="signEmail" type="email" autocomplete="email" maxlength="120" required></label>
+      <label>Teléfono (opcional)<input id="signPhone" type="tel" inputmode="numeric" autocomplete="tel" maxlength="16"></label>
+      <label>Contraseña (mínimo 8 caracteres)<input id="signPass" type="password" autocomplete="new-password" minlength="8" required></label>
+      <label class="acc-check"><input type="checkbox" id="signPrivacy"> <span>Acepto el aviso de privacidad.</span></label>
+      <details class="small muted acc-privacy"><summary>Aviso de privacidad</summary>
+        <p>Villagar usa tu nombre, correo y teléfono solo para guardar tus proyectos y, si tú lo pides, para que un asesor te contacte con tu cotización. Las fotos de los proyectos que guardas se almacenan en tu cuenta hasta que las borres. No vendemos ni compartimos tus datos. Para borrar tu cuenta o tus datos, escríbenos al correo de servicio al cliente.</p>
+      </details>
+      <button class="btn primary" type="submit">Crear cuenta</button>
+      <p class="small">¿Ya tienes cuenta? <a href="#" data-acc-view="login">Inicia sesión</a></p>
+    </form>
+
+    <div id="acc-account" hidden>
+      <div class="acc-user">
+        <div><b id="accHello"></b><br><span class="muted small" id="accEmail"></span></div>
+        <button class="btn ghost small" id="accLogout" type="button">Cerrar sesión</button>
+      </div>
+      <button class="btn small" id="accLoginCta" type="button" hidden>Iniciar sesión para verlos en cualquier dispositivo</button>
+      <h4>Mis proyectos</h4>
+      <div class="acc-projects" id="accProjects"></div>
+    </div>
+
+    <form id="acc-save" class="acc-form" novalidate hidden>
+      <label>Nombre del proyecto<input id="saveName" maxlength="80" required></label>
+      <p class="muted small" id="saveWhere"></p>
+      <button class="btn primary" type="submit">Guardar</button>
+      <button class="btn" id="saveLogin" type="button">Iniciar sesión para guardarlo en mi cuenta</button>
+    </form>
+  </dialog>
+  <script src="config.js?v=34"></script>
+  <script src="ai.js?v=34"></script>
+  <script src="segment.js?v=34"></script>
+  <script src="realism.js?v=34"></script>
+  <script src="app.js?v=34"></script>
+  <script src="materials.js?v=34"></script>
+  <script src="ui.js?v=34"></script>
+  <script src="account.js?v=34"></script>
 </body>
 </html>
