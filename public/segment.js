@@ -223,8 +223,96 @@ const SEG = (() => {
     return ys;
   }
 
+  /** Medidas aproximadas del cuarto con una sola foto (cámara de celular, lente normal).
+   * Cada punto donde el piso toca la pared (o un mueble) se proyecta al piso en 3D:
+   *   profundidad Z = f·hc / (y − horizonte),  lateral X = (x − cx)·Z / f
+   * hc (altura de la cámara) se supone de 1.4 m; si se ve el techo, la proporción piso/techo da el alto del cuarto.
+   * El horizonte sale del punto de fuga de las líneas piso-pared laterales (si no, el centro de la foto).
+   * Luego tomamos el rectángulo más chico que contiene esos puntos (girando 0–85°) → largo y ancho. */
+  function medidas(seg, aspect, focal35) {
+    const { w, h, lab } = seg, A = aspect || 4 / 3, cx = A / 2;
+    // Distancia focal en unidades de alto de foto: del EXIF (35 mm equivalentes) o la cámara normal de un celular (≈ 26 mm).
+    let f = (focal35 > 8 && focal35 < 200 ? focal35 : 26) * Math.hypot(A, 1) / 43.27;
+    const floorY = floorLine(seg), ceilY = new Array(w).fill(null);
+    for (let x = 0; x < w; x++) {
+      if (lab[x] !== CEILING) continue;
+      let y = 0; while (y < h - 1 && lab[(y + 1) * w + x] === CEILING) y++;
+      if (y < h - 2 && lab[(y + 1) * w + x] === WALL) ceilY[x] = (y + 1) / h;
+    }
+    const pts = [];
+    for (let x = 0; x < w; x++) { const y = floorY[x]; if (y != null && y > 0.05 && y < 0.97) pts.push([(x + 0.5) / w * A, y]); }
+    if (pts.length < w * 0.12) return null;
+    // Horizonte: rectas por los lados izquierdo y derecho de la línea del piso.
+    const fit = (P) => {
+      if (P.length < 6) return null;
+      let sx = 0, sy = 0, sxx = 0, sxy = 0; for (const [x, y] of P) { sx += x; sy += y; sxx += x * x; sxy += x * y; }
+      const n = P.length, d = n * sxx - sx * sx; if (Math.abs(d) < 1e-9) return null;
+      const b = (n * sxy - sx * sy) / d; return { b, a: (sy - b * sx) / n };
+    };
+    const ymin = Math.min(...pts.map((p) => p[1]));
+    const iMin = pts.findIndex((p) => p[1] < ymin + 0.02);
+    let iMax = iMin; pts.forEach((p, i) => { if (p[1] < ymin + 0.02) iMax = i; });
+    const L = fit(pts.slice(0, iMin).filter((p) => p[1] > ymin + 0.03)), R = fit(pts.slice(iMax + 1).filter((p) => p[1] > ymin + 0.03));
+    // Horizonte con objetos de tamaño conocido apoyados en el piso (puerta, taza, tina, sillón…):
+    // su base está a hc/Z bajo el horizonte y su alto mide H/Z → horizonte = base − hc·alto_px/H.
+    const REF = [[14, 2.05], [65, 0.76], [37, 0.56], [23, 0.82], [30, 0.85], [19, 0.88], [15, 0.76], [33, 0.76], [45, 0.9]];
+    const est = [];
+    for (const [cls, H] of REF) for (const pix of components(seg, cls, 0.003)) {
+      let x0 = w, y1 = 0, yt = h, onFloor = 0;
+      for (const q of pix) { const x = q % w, y = (q / w) | 0; if (y > y1) y1 = y; if (y < yt) yt = y; if (x < x0) x0 = x; }
+      if (y1 >= h - 2 || yt <= 0) continue; // cortado por la orilla: no sirve de medida
+      for (const q of pix) { const y = (q / w) | 0; if (y >= y1 - 1 && lab[q + w] === FLOOR) onFloor++; }
+      if (!onFloor) continue;
+      const hpx = (y1 + 1 - yt) / h;
+      est.push({ y0: (y1 + 1) / h - 1.4 * hpx / H, wgt: pix.length });
+    }
+    let y0 = 0.47, fuente = 'centro';
+    if (est.length) {
+      est.sort((a, b) => a.y0 - b.y0);
+      let tot = est.reduce((n, e) => n + e.wgt, 0), acc = 0;
+      for (const e of est) { acc += e.wgt; if (acc >= tot / 2) { y0 = Math.min(0.7, Math.max(0.15, e.y0)); break; } }
+      fuente = 'objetos';
+    } else if (L && R && L.b < -0.15 && R.b > 0.15) {
+      const xv = (R.a - L.a) / (L.b - R.b), yv = L.a + L.b * xv;
+      if (yv > 0.2 && yv < 0.75 && yv < ymin - 0.03) { y0 = yv; fuente = 'fuga'; }
+    }
+    if (ymin - y0 < 0.04) y0 = Math.max(0.15, ymin - 0.08);
+    // Alto del cuarto: proporción piso/techo en las mismas columnas.
+    let hc = 1.4, alto = 2.4, conTecho = false;
+    const ratios = [];
+    for (let x = 0; x < w; x++) {
+      const yf = floorY[x], yc = ceilY[x];
+      if (yf != null && yc != null && yf < ymin + 0.05 && yf - y0 > 0.03 && y0 - yc > 0.03) ratios.push((yf - yc) / (yf - y0));
+    }
+    if (ratios.length > w * 0.08) {
+      ratios.sort((a, b) => a - b);
+      const H = hc * ratios[ratios.length >> 1];
+      if (H >= 2.2 && H <= 3.4) { alto = H; conTecho = true; }
+    }
+    const P3 = [];
+    for (const [x, y] of pts) {
+      if (y - y0 < 0.02) continue;
+      const Z = f * hc / (y - y0); if (Z > 15) continue;
+      P3.push([(x - cx) * Z / f, Z]);
+    }
+    if (P3.length < 10) return null;
+    const q = (arr, t) => { const s = arr.slice().sort((a, b) => a - b); return s[Math.min(s.length - 1, Math.max(0, Math.round(t * (s.length - 1))))]; };
+    // Largo: hasta la pared del fondo (la parte más lejana de la línea del piso). Ancho: lo que abarcan los lados.
+    let fondo = q(P3.map((p) => p[1]), 0.9);
+    const X = P3.map((p) => p[0]);
+    // Sin EXIF: si el cuarto sale larguísimo para lo ancho, casi seguro es la cámara gran angular (0.5×) → la mitad de profundidad.
+    let gran = false;
+    if (!(focal35 > 8) && fondo > 2.6 * Math.max(1, q(X, 0.97) - q(X, 0.03))) { fondo /= 2; f /= 2; gran = true; }
+    const best = { du: q(X, 0.97) - q(X, 0.03), dv: fondo };
+    const r1 = (v) => Math.round(Math.min(12, Math.max(1, v)) * 10) / 10;
+    let a = best.du + 0.2, b = best.dv + 0.5;
+    // Baño (vemos taza, tina o regadera): los baños rara vez pasan de ~3.8 × 3 m.
+    if ([65, 37, 145].some((c) => lab.includes(c))) { const lo = Math.min(a, b), hi = Math.max(a, b); a = Math.min(hi, 3.8); b = Math.min(lo, 3); }
+    return { l: r1(Math.max(a, b)), w: r1(Math.min(a, b)), h: Math.round(alto * 10) / 10, conTecho, fuente, gran };
+  }
+
   /** Analiza la foto. Devuelve { piso: [zonas], muro: [zonas], objetos, lineaPiso, coverage }. */
-  async function analyze(src) {
+  async function analyze(src, opts = {}) {
     const seg = await classify(src);
     const floorComps = components(seg, FLOOR, 0.01);
     const floor = floorComps.length ? floorRegion(seg, floorComps) : null;
@@ -235,6 +323,7 @@ const SEG = (() => {
       muro: walls,
       objetos: fixtures(seg),
       lineaPiso: floorLine(seg),
+      medidas: medidas(seg, (src.naturalWidth || src.videoWidth || src.width) / (src.naturalHeight || src.videoHeight || src.height), opts.focal35),
       coverage: { piso: count(FLOOR) / seg.lab.length, muro: count(WALL) / seg.lab.length, techo: count(CEILING) / seg.lab.length },
     };
   }

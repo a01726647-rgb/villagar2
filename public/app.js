@@ -1680,6 +1680,22 @@ function readDims() {
 
 }
 
+/** Medidas calculadas con la foto: llenan los campos si el cliente no escribió las suyas. */
+function applyEstimatedDims(m) {
+  const note = $('#dimsNote');
+  if (!m) { note.hidden = true; return; }
+  const txt = `${fmtNum(m.l)} × ${fmtNum(m.w)} m, alto ${fmtNum(m.h)} m`;
+  note.hidden = false;
+  if (state.dimsByUser) {
+    note.innerHTML = `📏 Según tu foto, el espacio mide aprox. <b>${txt}</b>. Dejamos las medidas que escribiste. <button type="button" class="linkish" id="dimsUse">Usar las de la foto</button>`;
+    $('#dimsUse').onclick = () => { state.dimsByUser = false; applyEstimatedDims(m); };
+    return;
+  }
+  $('#dimL').value = m.l; $('#dimW').value = m.w; $('#dimH').value = m.h;
+  readDims();
+  note.innerHTML = `📏 Calculamos con tu foto que el espacio mide aprox. <b>${txt}</b>. Es un cálculo aproximado: si conoces las medidas reales, cámbialas para que la cotización sea exacta.`;
+}
+
 /** Busca piso y paredes en cuanto se carga la foto, para que al elegir un producto ya estén listos. */
 /* ---------- ¿qué espacio es la foto? (baño, oficina, sala…) ---------- */
 function updateRoomNote() {
@@ -1715,15 +1731,17 @@ function detectRoom(img, sample) {
 
 function analyzePhoto(img, sample) {
   state.seg = null;
+  $('#dimsNote').hidden = true;
   state.layers.forEach((l) => { if (l.type === 'superficie') l.regions = null; });
   const status = $('#segStatus');
   if (sample || typeof SEG === 'undefined' || !USE_AUTO_SEG) { state.segP = null; status.hidden = true; return; }
   status.hidden = false;
   status.className = 'seg-status busy';
   status.textContent = 'Analizando tu foto para encontrar el piso y las paredes…';
-  const p = SEG.analyze(img).then((r) => {
+  const p = SEG.analyze(img, { focal35: img._focal35 }).then((r) => {
     if (state.segP !== p) return r;
     state.seg = r;
+    applyEstimatedDims(r.medidas);
     const found = [r.piso.length && 'el piso', r.muro.length && (r.muro.length > 1 ? 'las paredes' : 'la pared')].filter(Boolean);
     status.className = 'seg-status ' + (found.length ? 'ok' : 'warn');
     status.textContent = found.length
@@ -1758,6 +1776,29 @@ function photoError(msg) {
 const DROP_HELP = 'No pudimos leer la foto que arrastraste (WhatsApp y otras páginas a veces no dejan pasar la imagen). ' +
   'Haz clic derecho sobre la foto, elige "Copiar imagen" y aquí presiona Ctrl+V (⌘V en Mac). También puedes guardarla y usar "Subir de la galería".';
 
+/** Lente de la foto (EXIF FocalLengthIn35mmFilm) para calcular las medidas del cuarto. 0 si no viene. */
+async function focal35Of(file) {
+  try {
+    const v = new DataView(await file.slice(0, 256 * 1024).arrayBuffer());
+    if (v.getUint16(0) !== 0xFFD8) return 0;
+    let o = 2;
+    while (o + 4 < v.byteLength) {
+      const m = v.getUint16(o), len = v.getUint16(o + 2);
+      if (m === 0xFFE1 && v.getUint32(o + 4) === 0x45786966) { // "Exif"
+        const t = o + 10, le = v.getUint16(t) === 0x4949;
+        const u16 = (p) => v.getUint16(p, le), u32 = (p) => v.getUint32(p, le);
+        const find = (ifd, tag) => { const n = u16(ifd); for (let i = 0; i < n; i++) { const e = ifd + 2 + i * 12; if (u16(e) === tag) return e; } return 0; };
+        const ex = find(t + u32(t + 4), 0x8769);
+        if (!ex) return 0;
+        const e = find(t + u32(ex + 8), 0xA405);
+        return e ? u16(e + 8) : 0;
+      }
+      if ((m & 0xFF00) !== 0xFF00) return 0;
+      o += 2 + len;
+    }
+  } catch { /* sin EXIF */ }
+  return 0;
+}
 const isVideo = (f) => /^video\//.test(f.type || '') || /\.(mp4|mov|m4v|webm|3gp|avi)$/i.test(f.name || '');
 function loadPhotoFile(f) {
   if (!f) return;
@@ -1767,7 +1808,8 @@ function loadPhotoFile(f) {
   photoError('');
   const url = URL.createObjectURL(f);
   const img = new Image();
-  img.onload = () => setPhoto(img, false);
+  const exif = focal35Of(f);
+  img.onload = () => exif.then((v) => { img._focal35 = v; setPhoto(img, false); });
   img.onerror = () => photoError('No pudimos abrir esa imagen. Prueba con otra foto (JPG o PNG).');
   img.src = url;
 }
@@ -2054,7 +2096,10 @@ function init() {
     };
   });
   $('#roomType').onchange = (e) => { state.roomType = e.target.value; state.roomByUser = true; state.cat = null; updateRoomNote(); if (state.catalog) { renderTabs(); renderGrid(); } };
-  ['#dimL', '#dimW', '#dimH'].forEach((s) => ($(s).oninput = readDims));
+  ['#dimL', '#dimW', '#dimH'].forEach((s) => ($(s).oninput = () => {
+    state.dimsByUser = true; readDims();
+    const n = $('#dimsNote'); if (!n.hidden && !$('#dimsUse')) n.innerHTML = '📏 Usaremos las medidas que escribiste.';
+  }));
   $('#toStep2').onclick = () => {
     const errs = [];
     if (!state.photo) errs.push('agrega una foto');
