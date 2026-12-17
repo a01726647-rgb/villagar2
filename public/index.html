@@ -10,7 +10,7 @@
   <link rel="preload" href="fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/cormorant-garamond-latin-500-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='6' fill='%2314261d'/%3E%3Cpath d='M11 11l9 18 9-18' fill='none' stroke='%23fff' stroke-width='2.4'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="styles.css?v=41">
+  <link rel="stylesheet" href="styles.css?v=44">
 </head>
 <body data-step="1">
   <!-- Íconos -->
@@ -53,7 +53,7 @@
         <a href="#materiales">Prueba tus materiales</a>
         <a href="#proyectos">Proyectos</a>
         <a href="#contacto">Contacto</a>
-        <a class="nav-account" id="accBtn" href="#cuenta"><svg class="ic"><use href="#i-user"/></svg> <span id="accBtnText">Iniciar sesión</span></a>
+        <a class="nav-account" id="accBtn" href="#cuenta"><svg class="ic"><use href="#i-user"/></svg> <span id="accBtnText">Mis proyectos</span></a>
         <a class="btn primary nav-cta" href="#disenar">Diseña tu espacio</a>
       </nav>
       <button class="nav-toggle" id="navToggle" type="button" aria-label="Abrir menú" aria-expanded="false" aria-controls="mainNav"><svg class="ic"><use href="#i-menu"/></svg></button>
@@ -512,7 +512,7 @@
       <button class="acc-x" id="accClose" type="button" aria-label="Cerrar">×</button>
     </div>
     <p class="acc-msg" id="accMsg" role="status" hidden></p>
-    <p class="acc-offline small" id="accOffline" hidden>Las cuentas se están activando. Mientras tanto, tus proyectos se guardan en este dispositivo.</p>
+    <p class="acc-offline small" id="accOffline" hidden>Tus proyectos se guardan en este dispositivo. Muy pronto podrás crear una cuenta para verlos en cualquier celular o computadora.</p>
 
     <form id="acc-login" class="acc-form" novalidate>
       <label>Correo<input id="loginEmail" type="email" autocomplete="email" required></label>
@@ -543,7 +543,7 @@
         <button class="btn ghost small" id="accLogout" type="button">Cerrar sesión</button>
       </div>
       <button class="btn small" id="accLoginCta" type="button" hidden>Iniciar sesión para verlos en cualquier dispositivo</button>
-      <h4>Mis proyectos</h4>
+      <h4 id="accProjTitle">Mis proyectos</h4>
       <div class="acc-projects" id="accProjects"></div>
     </div>
 
@@ -554,14 +554,14 @@
       <button class="btn" id="saveLogin" type="button">Iniciar sesión para guardarlo en mi cuenta</button>
     </form>
   </dialog>
-  <script src="config.js?v=41"></script>
-  <script src="ai.js?v=41"></script>
-  <script src="segment.js?v=41"></script>
-  <script src="realism.js?v=41"></script>
-  <script src="app.js?v=41"></script>
-  <script src="materials.js?v=41"></script>
-  <script src="ui.js?v=41"></script>
-  <script src="account.js?v=41"></script>
-  <script src="pay.js?v=41"></script>
+  <script src="config.js?v=44"></script>
+  <script src="ai.js?v=44"></script>
+  <script src="segment.js?v=44"></script>
+  <script src="realism.js?v=44"></script>
+  <script src="app.js?v=44"></script>
+  <script src="materials.js?v=44"></script>
+  <script src="ui.js?v=44"></script>
+  <script src="account.js?v=44"></script>
+  <script src="pay.js?v=44"></script>
 </body>
 </html>

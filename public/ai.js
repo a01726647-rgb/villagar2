@@ -113,7 +113,7 @@ Reglas (muy importante):
     const r = await fetch(url, { method: 'POST', body: fd });
     let data = null;
     try { data = await r.json(); } catch { /* sin JSON */ }
-    if (!r.ok) throw new Error((data && data.error && data.error.message) || `El servicio respondió ${r.status}`);
+    if (!r.ok) { const err = new Error((data && data.error && data.error.message) || `El servicio respondió ${r.status}`); err.status = r.status; throw err; }
     const b64 = data && data.data && data.data[0] && data.data[0].b64_json;
     if (!b64) throw new Error('La IA no devolvió imagen');
     return 'data:image/jpeg;base64,' + b64;
