@@ -7,6 +7,10 @@ import { buildHouse, bounds, placeItem, itemColliders, LOW } from './world.js';
 
 const $ = (s) => document.querySelector(s);
 const cfg = window.VILLAGAR_CONFIG || {};
+const srv = cfg.server || {};
+// El pago se muestra solo si está activado en config.js, o en modo de prueba con ?prueba=1 (los clientes no lo ven).
+const payOn = () => !!srv.payments || (!!(cfg.payments || {}).testMode && (/[?&]prueba=1/.test(location.search) || sessionStorage.getItem('villagar-prueba') === '1'));
+if (/[?&]prueba=1/.test(location.search)) sessionStorage.setItem('villagar-prueba', '1');
 const KEY = 'villagar-3d-v1';
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -420,6 +424,13 @@ addEventListener('resize', resize);
 /* ---------- interfaz ---------- */
 function hint(text) {
   const h = $('#hint');
+  const touch = matchMedia('(pointer: coarse)').matches;
+  if (!text && touch) {
+    h.textContent = mode === 'aerea' ? 'Arrastra para girar y pellizca para acercar. Toca el piso para mover a la persona.'
+      : mode === 'primera' ? 'Camina con el círculo de la izquierda. Arrastra para mirar alrededor.'
+        : 'Camina con el círculo de la izquierda o toca el piso. Arrastra para girar la cámara.';
+    return;
+  }
   h.textContent = text || (mode === 'tercera' ? 'Camina con W A S D o las flechas, o toca el piso. Gira la cámara arrastrando o con Q / E. Rueda: acercar.'
     : mode === 'primera' ? 'Camina con W A S D o las flechas. Arrastra para mirar alrededor.'
       : 'Arrastra con el botón derecho para girar, rueda para acercar. Toca el piso para mover a la persona.');
@@ -651,7 +662,7 @@ function renderQuote() {
       ${ls.length && t.pct < 100 ? `<dt>Anticipo (${t.pct} %)</dt><dd>${money.format(t.deposit)}</dd>` : ''}
     </dl>
     <p class="small muted">Precios de Gilsa con IVA. Medidas tomadas del plano; se confirman en la visita.</p>
-    <div class="row">${ls.length ? `<button type="button" class="btn" id="qPay">Pagar anticipo ${money.format(t.deposit)}</button><button type="button" class="btn ghost" id="qWa">Enviar por WhatsApp</button>` : ''}<button type="button" class="btn ghost" id="qSuggest">Sugerir materiales</button></div>`;
+    <div class="row">${ls.length ? `${payOn() ? `<button type="button" class="btn" id="qPay">Pagar anticipo ${money.format(t.deposit)}</button>` : ''}<button type="button" class="btn ghost" id="qWa">Enviar por WhatsApp</button>` : ''}<button type="button" class="btn ghost" id="qSuggest">Sugerir materiales</button></div>`;
   $('#qInstall').onchange = (e) => { o.install = e.target.checked; save(); renderQuote(); };
   $('#qWaste').onchange = (e) => { o.waste = e.target.checked; save(); renderQuote(); };
   $('#qSuggest').onclick = () => { suggest(ver()); save(); rebuild(); };
@@ -679,7 +690,7 @@ async function payDeposit(ls, t) {
     const j = await r.json().catch(() => ({}));
     if (j.url) { location.href = j.url; return; }
     if ([404, 405, 501, 500].includes(r.status) || !r.ok) throw new Error(/producto|cotizaci/i.test(j.error?.message || '') ? j.error.message : 'Modo de prueba: el pago en línea todavía no está activado en el servidor (falta STRIPE_SECRET_KEY y pay.js en Cloudflare). La cotización sí está lista.');
-  } catch (e) { alert(e.message || 'No se pudo abrir el pago.'); }
+  } catch (e) { if (srv.payments) { btn.textContent = 'No se pudo abrir el pago · usa WhatsApp'; await new Promise((r) => setTimeout(r, 3500)); } else alert(e.message || 'No se pudo abrir el pago.'); }
   btn.disabled = false; btn.textContent = `Pagar anticipo ${money.format(t.deposit)}`;
 }
 
@@ -763,6 +774,10 @@ function shrink(file, max = 1600) {
     }; im.onerror = () => rej(new Error('No se pudo leer la imagen.')); im.src = URL.createObjectURL(file);
   });
 }
+if (!srv.planReading) { // la lectura de planos con IA aún no está en el servidor: se arma con las medidas
+  $('#planForm').hidden = true; $('#planH').textContent = 'Tu plano';
+  $('#planP').textContent = 'Escribe las medidas de cada cuarto en metros y presiona «Aplicar medidas»: el recorrido 3D se arma solo.';
+}
 $('#planForm').onsubmit = async (e) => {
   e.preventDefault();
   const pf = $('#planFile').files[0], photos = [...$('#photoFiles').files].slice(0, 6), st = $('#planStatus');
@@ -774,7 +789,7 @@ $('#planForm').onsubmit = async (e) => {
     for (const f of photos) fd.append('foto[]', await shrink(f, 1024), 'foto.jpg');
     const r = await fetch(cfg.aiEndpoint.replace(/\/+$/, '') + '/plano', { method: 'POST', body: fd });
     const j = await r.json().catch(() => ({}));
-    if (r.status === 405 || r.status === 404) throw new Error('El servidor todavía no tiene la lectura de planos. Hay que subir worker/src/plan.js a Cloudflare.');
+    if (r.status === 405 || r.status === 404) throw new Error('La lectura de planos no está disponible en este momento. Puedes escribir las medidas de cada cuarto en la tabla de abajo.');
     if (!r.ok || !j.plano) throw new Error(j.error?.message || 'No se pudo leer el plano.');
     const plan = fromAI(j.plano, pf.name);
     S = fresh(plan, photos.length > 0); save(); select(null); rebuild(); spawn(); setMode('tercera');

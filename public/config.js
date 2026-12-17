@@ -17,6 +17,13 @@ window.VILLAGAR_CONFIG = {
   // con ?prueba=1 al final de la dirección (ej. villagar.xyz/?prueba=1). Los clientes no lo ven.
   payments: { depositPercent: 10, testMode: true },
 
+  // Funciones del servidor (Worker de Cloudflare villagar-ai). Ponlas en true SOLO cuando ya estén subidas y activadas
+  // (ver worker/README.md). Mientras estén en false, la página no las usa y el cliente nunca ve un error:
+  //   accounts: cuentas en el servidor (con false, las cuentas y proyectos se guardan en el dispositivo del cliente).
+  //   payments: pago del anticipo con Stripe (con false, el botón de pago no aparece; la cotización sí).
+  //   planReading: leer planos con IA en el Recorrido 3D (con false, se oculta «Crear modelo 3D»; las medidas se pueden escribir).
+  server: { accounts: false, payments: false, planReading: false },
+
   // Datos de contacto que aparecen en el pie de página. Los campos vacíos no se muestran.
   company: {
     email: 'servicioalcliente@gilsa.com',

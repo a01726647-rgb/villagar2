@@ -15,7 +15,7 @@
 
   /* ---------- servidor ---------- */
   async function api(path, opts = {}) {
-    const base = endpoint();
+    const base = serverOn() ? endpoint() : '';
     if (!base) { const err = new Error('OFFLINE'); err.offline = true; throw err; }
     const headers = { ...(opts.body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: 'Bearer ' + token } : {}) };
     let res;
@@ -34,9 +34,10 @@
     }
     return data;
   }
+  const serverOn = () => !!((window.VILLAGAR_CONFIG || {}).server || {}).accounts;
   async function checkOnline() {
     if (online !== null) return online;
-    if (!endpoint()) return (online = false);
+    if (!endpoint() || !serverOn()) return (online = false);
     // Respuesta reciente guardada: evita volver a preguntar al servidor en cada visita.
     try { const c = JSON.parse(localStorage.getItem(ONLINE + '-t') || 'null'); if (c && c.on && Date.now() - c.t < 6 * 3600e3 && !token) return (online = true); } catch { /* */ }
     try {
