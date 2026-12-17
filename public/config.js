@@ -6,6 +6,11 @@ window.VILLAGAR_CONFIG = {
   aiModel: 'gpt-image-2',   // modelo de OpenAI para editar la foto
   aiQuality: 'low',         // low (más barato) | medium | high (mejor y más caro)
 
+  // Presupuesto: margen de Villagar y cobro por servicio. Deben ser iguales a los de worker/src/pay.js.
+  //   margin: % que se suma al precio de Gilsa en todos los productos (0 = precio de Gilsa).
+  //   serviceFixed / servicePercent: servicio de Villagar por proyecto, en pesos fijos y/o % de materiales + instalación.
+  pricing: { margin: 0, serviceFixed: 0, servicePercent: 0, serviceLabel: 'Servicio Villagar (diseño, visita y supervisión)' },
+
   // Pago en línea de la cotización con Stripe (el botón aparece cuando el Worker tiene STRIPE_SECRET_KEY).
   // depositPercent: % que se cobra en línea (anticipo). 100 = cobrar el total. Debe ser igual a DEPOSIT_PERCENT del Worker.
   payments: { depositPercent: 10 },

@@ -7,6 +7,9 @@
 
 const CATALOG_URL = 'https://villagar.xyz/data/catalog.json';
 const DEPOSIT_PERCENT = 10; // anticipo; 100 = cobrar el total
+// Presupuesto: iguales a public/config.js → pricing.
+const PRICING = { margin: 0, serviceFixed: 0, servicePercent: 0, serviceLabel: 'Servicio Villagar (diseño, visita y supervisión)' };
+const TZ = 'America/Monterrey';
 
 // Mismas tarifas de instalación que public/config.js (pesos con IVA). Si cambias una, cambia la otra.
 const INSTALL = {
@@ -26,7 +29,11 @@ async function getCatalog(env) {
   const c = await r.json();
   const kind = {}, byId = {};
   c.categories.forEach((k) => (kind[k.key] = k.kind));
-  c.products.forEach((p) => (byId[p.id] = p));
+  const margin = +PRICING.margin || 0;
+  c.products.forEach((p) => {
+    if (margin && p.price) p.price = Math.round(p.price * (1 + margin / 100) * 100) / 100;
+    byId[p.id] = p;
+  });
   catalog = { kind, byId };
   catalogAt = Date.now();
   return catalog;
@@ -65,7 +72,9 @@ function quote(c, body) {
     out.push({ p, units, unitText, subtotal });
   }
   if (!out.length) throw new Error('La cotización está vacía');
-  return { lines: out, materials, install, total: materials + install };
+  const base = materials + install;
+  const service = Math.round(((+PRICING.serviceFixed || 0) + base * (+PRICING.servicePercent || 0) / 100) * 100) / 100;
+  return { lines: out, materials, install, service, total: base + service };
 }
 
 const cents = (mxn) => Math.round(mxn * 100);
@@ -85,6 +94,42 @@ async function stripe(env, method, path, params) {
   return j;
 }
 
+/** Cita: el cliente elige día y horario de la visita en la misma página de pago (campos de Stripe Checkout).
+ * Lunes a sábado (sin 1 ene, 1 may, 16 sep ni 25 dic), desde 2 días después de hoy, 12 opciones. */
+function citaFields() {
+  const opts = [];
+  const fmt = new Intl.DateTimeFormat('es-MX', { timeZone: TZ, weekday: 'short', day: 'numeric', month: 'short' });
+  const ymd = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
+  for (let d = 2; opts.length < 12 && d < 30; d++) {
+    const t = new Date(Date.now() + d * 86400e3);
+    if (new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short' }).format(t) === 'Sun') continue;
+    if (/-(01-01|05-01|09-16|12-25)$/.test(ymd.format(t))) continue; // días festivos fijos
+    opts.push({ label: fmt.format(t).replace(/\./g, ''), value: 'd' + ymd.format(t).replace(/-/g, '') });
+  }
+  const f = {
+    'custom_fields[0][key]': 'fecha', 'custom_fields[0][type]': 'dropdown',
+    'custom_fields[0][label][type]': 'custom', 'custom_fields[0][label][custom]': 'Fecha para tu visita',
+    'custom_fields[1][key]': 'horario', 'custom_fields[1][type]': 'dropdown',
+    'custom_fields[1][label][type]': 'custom', 'custom_fields[1][label][custom]': 'Horario',
+    'custom_fields[1][dropdown][options][0][label]': 'Mañana (9:00 a 13:00)', 'custom_fields[1][dropdown][options][0][value]': 'manana',
+    'custom_fields[1][dropdown][options][1][label]': 'Tarde (13:00 a 18:00)', 'custom_fields[1][dropdown][options][1][value]': 'tarde',
+  };
+  opts.forEach((o, i) => {
+    f[`custom_fields[0][dropdown][options][${i}][label]`] = o.label;
+    f[`custom_fields[0][dropdown][options][${i}][value]`] = o.value;
+  });
+  return f;
+}
+function citaText(fields) {
+  const get = (k) => {
+    const f = (fields || []).find((x) => x.key === k);
+    const v = f?.dropdown?.value;
+    return v ? (f.dropdown.options || []).find((o) => o.value === v)?.label || v : '';
+  };
+  const d = get('fecha'), h = get('horario');
+  return d ? `${d}${h ? ', ' + h.toLowerCase() : ''}` : '';
+}
+
 export async function handlePay(request, env, path, cors, origin) {
   const send = (status, body) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
   const fail = (status, message) => send(status, { error: { message } });
@@ -95,7 +140,8 @@ export async function handlePay(request, env, path, cors, origin) {
     if (!/^cs_[A-Za-z0-9_]+$/.test(id)) return fail(400, 'Sesión inválida');
     try {
       const s = await stripe(env, 'GET', 'checkout/sessions/' + id);
-      return send(200, { status: s.status, payment_status: s.payment_status, amount: s.amount_total / 100, currency: s.currency, email: s.customer_details?.email || '' });
+      return send(200, { status: s.status, payment_status: s.payment_status, amount: s.amount_total / 100, currency: s.currency, email: s.customer_details?.email || '',
+        cita: citaText(s.custom_fields) });
     } catch (e) { return fail(404, 'No se encontró el pago'); }
   }
   if (path !== '/checkout' || request.method !== 'POST') return fail(405, 'Ruta no válida');
@@ -126,17 +172,20 @@ export async function handlePay(request, env, path, cors, origin) {
       : 'Remodelación Villagar · materiales' + (q.install ? ' e instalación' : ''),
     'line_items[0][price_data][product_data][description]':
       `Total de la cotización: $${q.total.toFixed(2)} MXN con IVA (materiales $${q.materials.toFixed(2)}` +
-      (q.install ? `, instalación aprox. $${q.install.toFixed(2)}` : '') + ').',
+      (q.install ? `, instalación aprox. $${q.install.toFixed(2)}` : '') +
+      (q.service ? `, ${PRICING.serviceLabel} $${q.service.toFixed(2)}` : '') + '). Al pagar eliges la fecha de tu visita.',
     'phone_number_collection[enabled]': 'true',
     'billing_address_collection': 'required',
     'customer_creation': 'always',
     locale: 'es-419',
+    ...citaFields(),
     success_url: `${site}/?pago=ok&session_id={CHECKOUT_SESSION_ID}`,
     cancel_url: `${site}/?pago=cancelado`,
     'metadata[cotizacion_total]': q.total.toFixed(2),
     'metadata[materiales]': q.materials.toFixed(2),
     'metadata[instalacion]': q.install.toFixed(2),
     'metadata[porcentaje]': String(pct),
+    'metadata[servicio]': q.service.toFixed(2),
     'metadata[espacio]': String(body.space || '').slice(0, 40),
     'metadata[medidas]': String(body.dims || '').slice(0, 60),
     'metadata[productos]': summary.slice(0, 500),

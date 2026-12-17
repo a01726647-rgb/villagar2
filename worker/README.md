@@ -32,3 +32,10 @@ con el catálogo (`src/pay.js`) y crea una sesión de Stripe Checkout; el dinero
 3. Sube `src/index.js`, `src/accounts.js` **y** `src/pay.js` y da Deploy.
 Opcional: variable `DEPOSIT_PERCENT` (10 por defecto; 100 = cobrar el total; igual que `payments.depositPercent` en `public/config.js`).
 Tarjeta de prueba: 4242 4242 4242 4242, cualquier fecha futura y CVC.
+
+**Cita:** en la misma página de pago de Stripe el cliente elige el día (lunes a sábado, desde 2 días después) y el horario
+(mañana o tarde) de su visita. Lo ves en Stripe → Pagos → el pago → "Campos personalizados".
+
+**Margen y servicio:** `PRICING` en `src/pay.js` (igual que `pricing` en `public/config.js`): `margin` (% sobre el precio
+de Gilsa), `serviceFixed` (pesos por proyecto) y `servicePercent` (% de materiales + instalación).
+

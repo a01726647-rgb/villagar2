@@ -29,8 +29,8 @@
     btn.querySelector('span').textContent = ls.length ? `${label}: ${fmt.format(charge)}` : label;
     note.hidden = !ls.length;
     note.textContent = pct < 100
-      ? `Pago seguro con Stripe (tarjeta y otros métodos). Pagas hoy el ${pct} % de ${fmt.format(t.total)}; el resto al confirmar la obra.`
-      : 'Pago seguro con Stripe (tarjeta y otros métodos).';
+      ? `Pago seguro con Stripe. Pagas hoy el ${pct} % de ${fmt.format(t.total)} y eliges la fecha de tu visita; el resto al confirmar la obra.`
+      : 'Pago seguro con Stripe. Al pagar eliges la fecha de tu visita.';
   }
   document.addEventListener('input', (e) => { if (e.target.closest('.summary')) refresh(); });
   document.addEventListener('change', (e) => { if (e.target.closest('.summary')) refresh(); });
@@ -81,7 +81,7 @@
   fetch(api + '/checkout/status?session_id=' + encodeURIComponent(q.get('session_id') || ''))
     .then((r) => r.json())
     .then((s) => {
-      if (s.payment_status === 'paid') show(`<b>¡Pago recibido!</b> ${fmt.format(s.amount)} MXN. Te enviamos el recibo${s.email ? ' a ' + s.email.replace(/[<>&"]/g, '') : ''} y un asesor te contactará para agendar tu remodelación.`, true);
+      if (s.payment_status === 'paid') show(`<b>¡Pago recibido!</b> ${fmt.format(s.amount)} MXN. ${s.cita ? 'Tu visita: <b>' + s.cita.replace(/[<>&"]/g, '') + '</b>. ' : ''}Te enviamos el recibo${s.email ? ' a ' + s.email.replace(/[<>&"]/g, '') : ''} y un asesor te confirmará la cita.`, true);
       else show('Tu pago está en proceso. Te avisaremos por correo cuando se confirme.');
     })
     .catch(() => show('No pudimos confirmar el pago aquí; revisa tu correo para ver el recibo.'));

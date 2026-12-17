@@ -104,6 +104,9 @@ function trimWhite(img, removeBg) {
 async function loadCatalog() {
   const res = await fetch('data/catalog.json');
   state.catalog = await res.json();
+  // Margen de Villagar sobre el costo de Gilsa (config.js → pricing.margin). Se aplica a todos los precios mostrados.
+  const margin = +(((window.VILLAGAR_CONFIG || {}).pricing || {}).margin) || 0;
+  if (margin) state.catalog.products.forEach((p) => { if (p.price) p.price = Math.round(p.price * (1 + margin / 100) * 100) / 100; });
   const byKey = {};
   state.catalog.categories.forEach((c) => (byKey[c.key] = c));
   state.catalog.byKey = byKey;
@@ -1318,8 +1321,15 @@ function lines() {
 function totals(ls) {
   const materials = ls.reduce((s, x) => s + x.subtotal, 0);
   const install = wantInstall() ? ls.reduce((s, x) => s + x.install, 0) : 0;
-  return { materials, install, total: materials + install };
+  const service = ls.length ? serviceFee(materials + install) : 0;
+  return { materials, install, service, total: materials + install + service };
 }
+/** Servicio de Villagar (diseño, visita y supervisión), desde config.js → pricing. Igual que en worker/src/pay.js. */
+function serviceFee(base) {
+  const c = (window.VILLAGAR_CONFIG || {}).pricing || {};
+  return Math.round(((+c.serviceFixed || 0) + base * (+c.servicePercent || 0) / 100) * 100) / 100;
+}
+const serviceLabel = () => ((window.VILLAGAR_CONFIG || {}).pricing || {}).serviceLabel || 'Servicio Villagar';
 
 function updateRunning() {
   const ls = lines();
@@ -1370,6 +1380,14 @@ function renderSummary() {
     tr.querySelector('small:last-child').textContent = parts.join(' · ');
     tbody.appendChild(tr);
   }
+  if (t.service > 0) {
+    const tr = document.createElement('tr');
+    tr.className = 'install-row';
+    tr.innerHTML = '<td colspan="3"><b></b></td><td></td>';
+    tr.querySelector('b').textContent = serviceLabel();
+    tr.lastChild.textContent = fmt.format(t.service);
+    tbody.appendChild(tr);
+  }
   $('#grandTotal').textContent = fmt.format(t.total);
   updateWhatsApp(ls, t, spaceName);
   renderCompare();
@@ -1390,8 +1408,10 @@ function updateWhatsApp(ls, t, spaceName) {
       : x.p.m2PerBox ? `${x.units} ${x.unitText}` : `${fmtNum(x.units)} m²`;
     return `• ${niceName(x.p)} (SKU ${x.p.sku}): ${qty} · ${fmt.format(x.subtotal)}`;
   });
-  const totalsTxt = t.install > 0
-    ? `Materiales: ${fmt.format(t.materials)}\nInstalación aproximada: ${fmt.format(t.install)}\nTotal estimado: ${fmt.format(t.total)} (con IVA, sin envío)`
+  const totalsTxt = (t.install > 0 || t.service > 0)
+    ? `Materiales: ${fmt.format(t.materials)}` + (t.install > 0 ? `\nInstalación aproximada: ${fmt.format(t.install)}` : '') +
+      (t.service > 0 ? `\n${serviceLabel()}: ${fmt.format(t.service)}` : '') +
+      `\nTotal estimado: ${fmt.format(t.total)} (con IVA, sin envío${t.install > 0 ? '' : ' ni instalación'})`
     : `Total estimado: ${fmt.format(t.total)} (con IVA, sin instalación ni envío)`;
   state.waBody = `${spaceName} de ${fmtNum(l)} × ${fmtNum(w)} m, altura ${fmtNum(h)} m\n\n${items.join('\n')}\n\n${totalsTxt}`;
 }
