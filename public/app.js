@@ -145,7 +145,15 @@ function visibleCategories() {
 }
 const KIND_LABEL = { piso: 'Piso', muro: 'Pared' };
 /** Con IA configurada, la vista la hace la IA: sin manchas, sin marcar esquinas. */
-const aiMode = () => !!(window.AI && AI.enabled());
+// Si la IA no está disponible (sin saldo, sin clave o Worker sin esta función), se usa la vista rápida sin mostrar errores
+// y no se vuelve a intentar en 6 horas en este dispositivo.
+const AI_DOWN = 'villagar-ai-off';
+const aiDown = () => { try { return Date.now() < +(localStorage.getItem(AI_DOWN) || 0); } catch { return false; } };
+const aiMode = () => !!(window.AI && AI.enabled()) && !aiDown();
+function isAIUnavailable(e) {
+  const m = String((e && e.message) || '');
+  return /credits|quota|billing|insufficient|api key|OPENAI|no configurad/i.test(m) || [401, 402, 403, 404, 405, 500, 501, 502, 503].includes(e && e.status);
+}
 // La detección automática por zonas dejaba manchas en fotos reales: sin IA se marcan las 4 esquinas a mano.
 const USE_AUTO_SEG = true; // vista rápida realista (realism.js): orillas afinadas a la foto
 
@@ -1495,9 +1503,16 @@ function startAI() {
   AI.generate({ photo: state.photo, items, space: roomSpace(), dims: state.dims, loadImage })
     .then((url) => new Promise((res, rej) => { const im = new Image(); im.onload = () => res([url, im]); im.onerror = rej; im.src = url; }))
     .then(([url, im]) => { job.status = 'ok'; job.url = url; job.img = im; aiCache.set(key, job); addVersion(job); })
-    .catch((e) => { job.status = 'error'; job.error = aiErrorText(e); console.warn('IA:', e); })
+    .catch((e) => {
+      if (isAIUnavailable(e)) {
+        try { localStorage.setItem(AI_DOWN, String(Date.now() + 6 * 3600e3)); } catch { /* modo privado */ }
+        if (state.ai === job) { state.ai = null; state.view = 'montaje'; }
+        return;
+      }
+      job.status = 'error'; job.error = aiErrorText(e);
+    })
     .finally(() => {
-      if (state.ai === job) { showFinal(); updateAIStage(); }
+      if (state.ai === job || !state.ai) { showFinal(); updateAIStage(); renderVersions(); }
       if (document.body.dataset.step === '3') renderCompare();
     });
   updateAIStage();
@@ -1641,7 +1656,15 @@ function scheduleAI() {
 }
 
 function updateAIStage() {
-  if (!aiMode()) return;
+  if (!aiMode()) {
+    // IA apagada o sin servicio: quita cualquier aviso de "creando" y deja la vista rápida como algo normal.
+    $('.canvas-wrap').classList.remove('busy'); $('#hint').classList.remove('busy'); $('#aiRetry').hidden = true;
+    if (/IA|Preparando/.test($('#hint').textContent)) setHint(state.layers.length
+      ? 'Listo: así se ve con los productos que elegiste. Toca otros para comparar o toca "Ver cotización".'
+      : 'Elige un piso, una pared o un producto y lo pondremos en tu foto.');
+    updateMini();
+    return;
+  }
   const ai = state.ai, cur = ai && ai.key === aiKey();
   const busy = !!(cur && ai.status === 'busy');
   $('.canvas-wrap').classList.toggle('busy', busy);

@@ -9,6 +9,7 @@
   let user = null;
   try { user = JSON.parse(localStorage.getItem(USER) || 'null'); } catch { user = null; }
   let online = null; // ¿el servidor tiene cuentas? (se revisa al abrir la ventana)
+  const ONLINE = 'villagar-acc-online';
   let currentId = null; // proyecto abierto (para que "Guardar" actualice en vez de duplicar)
   let currentWhere = null;
 
@@ -23,6 +24,10 @@
     let data = {};
     try { data = await res.json(); } catch { /* sin cuerpo */ }
     if (!res.ok) {
+      if (/^\/(auth|me|projects)/.test(path) && !(data.error && data.error.message && res.status !== 400) && [400, 404, 405, 501, 503].includes(res.status)) {
+        online = false; try { localStorage.setItem(ONLINE, '0'); } catch { /* */ }
+        const err = new Error('OFFLINE'); err.offline = true; throw err;
+      }
       if (res.status === 401 && token && !/^\/auth\/(login|signup)$/.test(path)) setSession('', null);
       const err = new Error((data.error && data.error.message) || 'No se pudo completar (' + res.status + ').');
       err.status = res.status; throw err;
@@ -32,10 +37,14 @@
   async function checkOnline() {
     if (online !== null) return online;
     if (!endpoint()) return (online = false);
+    // Respuesta reciente guardada: evita volver a preguntar al servidor en cada visita.
+    try { const c = JSON.parse(localStorage.getItem(ONLINE + '-t') || 'null'); if (c && Date.now() - c.t < 6 * 3600e3 && !token) return (online = c.on); } catch { /* */ }
     try {
       const res = await fetch(endpoint() + '/me');
       online = res.status === 401 || res.status === 200; // 503 = sin activar; 405 = Worker anterior sin cuentas
     } catch { online = false; }
+    try { localStorage.setItem(ONLINE, online ? '1' : '0'); localStorage.setItem(ONLINE + '-t', JSON.stringify({ on: online, t: Date.now() })); } catch { /* modo privado */ }
+    updateHeader();
     return online;
   }
   function setSession(t, u) {
@@ -123,7 +132,7 @@
     const ok = await checkOnline();
     $('#accOffline').hidden = ok;
     if (which === 'save') return showSave();
-    if (token && user) return showAccount();
+    if ((token && user) || !ok) return showAccount();
     view(which === 'signup' ? 'signup' : 'login');
   }
   function showSave() {
@@ -140,6 +149,8 @@
   const fmtDate = new Intl.DateTimeFormat('es-MX', { day: 'numeric', month: 'short', year: 'numeric' });
   async function showAccount() {
     view('account');
+    if (!user) $('#accTitle').textContent = 'Mis proyectos';
+    $('#accProjTitle').hidden = !user;
     $('#accHello').textContent = user ? `Hola, ${user.name.split(' ')[0]}` : '';
     $('.acc-user').hidden = !user;
     $('#accEmail').textContent = user ? user.email : '';
@@ -190,11 +201,16 @@
   }
   function updateHeader() {
     const b = $('#accBtn');
-    const t = $('#accBtnText'); if (t) t.textContent = user ? 'Mi cuenta' : 'Iniciar sesión';
+    const known = online !== null ? online : localStorage.getItem(ONLINE) === '1';
+    const t = $('#accBtnText'); if (t) t.textContent = user ? 'Mi cuenta' : known ? 'Iniciar sesión' : 'Mis proyectos';
   }
   async function busy(btn, fn) {
     const t = btn.textContent; btn.disabled = true; btn.textContent = 'Un momento…';
-    try { await fn(); } catch (e) { msg(e.message, 'warn'); } finally { btn.disabled = false; btn.textContent = t; }
+    try { await fn(); }
+    catch (e) {
+      if (e.offline) { $('#accOffline').hidden = false; $('#accLoginCta').hidden = true; await showAccount(); }
+      else msg(e.message, 'warn');
+    } finally { btn.disabled = false; btn.textContent = t; }
   }
   let afterLogin = null; // p. ej. guardar el proyecto después de entrar
   async function loggedIn(d) {

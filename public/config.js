@@ -13,7 +13,8 @@ window.VILLAGAR_CONFIG = {
 
   // Pago en línea de la cotización con Stripe (el botón aparece cuando el Worker tiene STRIPE_SECRET_KEY).
   // depositPercent: % que se cobra en línea (anticipo). 100 = cobrar el total. Debe ser igual a DEPOSIT_PERCENT del Worker.
-  // testMode: true muestra el botón de pago aunque el servidor aún no tenga Stripe (para probar). Ponlo en false al lanzar.
+  // testMode: true muestra el botón de pago aunque el servidor aún no tenga Stripe, pero solo a quien abre la página
+  // con ?prueba=1 al final de la dirección (ej. villagar.xyz/?prueba=1). Los clientes no lo ven.
   payments: { depositPercent: 10, testMode: true },
 
   // Datos de contacto que aparecen en el pie de página. Los campos vacíos no se muestran.

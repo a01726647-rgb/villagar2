@@ -69,10 +69,25 @@
   };
 
   // ¿El Worker ya tiene los pagos activados? (503 = falta la clave; 405 = Worker sin esta función)
-  if (testMode) btn.hidden = false;
-  fetch(api + '/checkout/status?session_id=cs_probe').then((r) => {
-    if (r.status === 404 || r.status === 400) { ready = true; btn.hidden = false; refresh(); }
-  }).catch(() => {});
+  // Modo de prueba: el botón solo se muestra a quien abre la página con ?prueba=1 (los clientes no lo ven).
+  const tester = testMode && (/[?&]prueba=1/.test(location.search) || sessionStorage.getItem('villagar-prueba') === '1');
+  if (tester) { sessionStorage.setItem('villagar-prueba', '1'); btn.hidden = false; }
+  // Se revisa una sola vez al llegar a la cotización y se recuerda 12 horas, para no hacer peticiones de más.
+  const PAY = 'villagar-pay-on';
+  let probed = false;
+  function probe() {
+    if (probed) return; probed = true;
+    let c = null; try { c = JSON.parse(localStorage.getItem(PAY) || 'null'); } catch { c = null; }
+    if (c && Date.now() - c.t < 12 * 3600e3) { if (c.on) { ready = true; btn.hidden = false; refresh(); } return; }
+    fetch(api + '/checkout/status?session_id=cs_probe').then((r) => {
+      const on = r.status === 404 || r.status === 400;
+      try { localStorage.setItem(PAY, JSON.stringify({ on, t: Date.now() })); } catch { /* modo privado */ }
+      if (on) { ready = true; btn.hidden = false; refresh(); }
+    }).catch(() => {});
+  }
+  new MutationObserver(() => { if (document.body.dataset.step === '3') probe(); })
+    .observe(document.body, { attributes: true, attributeFilter: ['data-step'] });
+  if (document.body.dataset.step === '3') probe();
 
   // Regreso desde Stripe
   const q = new URLSearchParams(location.search);
