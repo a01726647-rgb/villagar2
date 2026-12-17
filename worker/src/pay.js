@@ -6,7 +6,7 @@
 // El dinero llega al saldo de tu cuenta de Stripe y de ahí a tu cuenta bancaria (CLABE) en los pagos automáticos.
 
 const CATALOG_URL = 'https://villagar.xyz/data/catalog.json';
-const DEPOSIT_PERCENT = 50; // anticipo; 100 = cobrar el total
+const DEPOSIT_PERCENT = 10; // anticipo; 100 = cobrar el total
 
 // Mismas tarifas de instalación que public/config.js (pesos con IVA). Si cambias una, cambia la otra.
 const INSTALL = {

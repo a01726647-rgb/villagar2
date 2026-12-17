@@ -8,7 +8,7 @@ window.VILLAGAR_CONFIG = {
 
   // Pago en línea de la cotización con Stripe (el botón aparece cuando el Worker tiene STRIPE_SECRET_KEY).
   // depositPercent: % que se cobra en línea (anticipo). 100 = cobrar el total. Debe ser igual a DEPOSIT_PERCENT del Worker.
-  payments: { depositPercent: 50 },
+  payments: { depositPercent: 10 },
 
   // Datos de contacto que aparecen en el pie de página. Los campos vacíos no se muestran.
   company: {

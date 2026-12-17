@@ -24,11 +24,11 @@ los productos, las medidas y la imagen final. Límite: 30 proyectos por cliente.
 
 ## Pago en línea con Stripe (anticipo)
 
-En el paso 3 aparece "Pagar anticipo (50 %)" cuando el Worker tiene la clave de Stripe. El Worker recalcula el monto
+En el paso 3 aparece "Pagar anticipo (10 %)" cuando el Worker tiene la clave de Stripe. El Worker recalcula el monto
 con el catálogo (`src/pay.js`) y crea una sesión de Stripe Checkout; el dinero llega a tu saldo de Stripe y de ahí a tu CLABE.
 
 1. Stripe → Desarrolladores → Claves de API → copia la **clave secreta** (`sk_test_…` para pruebas, `sk_live_…` para cobrar de verdad).
 2. Cloudflare → Worker → Settings → Variables and Secrets → Add → **Secret** `STRIPE_SECRET_KEY`.
 3. Sube `src/index.js`, `src/accounts.js` **y** `src/pay.js` y da Deploy.
-Opcional: variable `DEPOSIT_PERCENT` (50 por defecto; 100 = cobrar el total; igual que `payments.depositPercent` en `public/config.js`).
+Opcional: variable `DEPOSIT_PERCENT` (10 por defecto; 100 = cobrar el total; igual que `payments.depositPercent` en `public/config.js`).
 Tarjeta de prueba: 4242 4242 4242 4242, cualquier fecha futura y CVC.

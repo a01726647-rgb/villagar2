@@ -4,7 +4,7 @@
   const cfg = window.VILLAGAR_CONFIG || {};
   if (!cfg.aiEndpoint) return;
   const api = cfg.aiEndpoint.replace(/\/+$/, '');
-  const pct = Math.min(Math.max(+((cfg.payments || {}).depositPercent ?? 50), 1), 100);
+  const pct = Math.min(Math.max(+((cfg.payments || {}).depositPercent ?? 10), 1), 100);
   const label = pct < 100 ? `Pagar anticipo (${pct} %)` : 'Pagar en línea';
 
   const btn = document.createElement('button');
