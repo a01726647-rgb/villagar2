@@ -32,7 +32,7 @@ export function roomFinish(version, room) {
   const st = STYLES[version.style] || STYLES.minimalista, pal = PALETTES[version.palette] || PALETTES.neutro;
   const o = (version.rooms || {})[room.id] || {};
   const floor = o.floor || (version.style === 'original' && room.floor) || (WET.has(room.type) ? st.wet : st.floor);
-  return { floor, wall: o.wall || (version.style === 'original' && room.wall) || (WET.has(room.type) ? pal.wall : pal.wall) };
+  return { floor, wallTile: o.wallTile || null, wall: o.wall || (version.style === 'original' && room.wall) || (WET.has(room.type) ? pal.wall : pal.wall) };
 }
 
 /* ---------- medidas de cada mueble ---------- */

@@ -6,7 +6,7 @@
 <title>Recorrido 3D · Villagar</title>
 <meta name="description" content="Recorre tu espacio en 3D, en tercera o primera persona, y prueba diferentes versiones de muebles, colores y estilos.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='6' fill='%2314261d'/%3E%3Cpath d='M11 11l9 18 9-18' fill='none' stroke='%23fff' stroke-width='2.4'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="tour/tour.css?v=41">
+<link rel="stylesheet" href="tour/tour.css?v=42">
 <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js" } }</script>
 </head>
 <body data-mode="tercera">
@@ -19,7 +19,8 @@
     <button type="button" data-mode="aerea">Vista aérea</button>
   </div>
   <div class="t-actions">
-    <button type="button" id="editBtn" class="btn">Editar muebles</button>
+    <button type="button" id="shopBtn" class="btn">Elegir materiales</button>
+    <button type="button" id="editBtn" class="btn ghost">Editar muebles</button>
     <button type="button" id="shotBtn" class="btn ghost" title="Descargar imagen de esta vista">Foto</button>
     <button type="button" id="presentBtn" class="btn ghost" title="Ocultar los paneles para mostrar a clientes">Presentar</button>
     <button type="button" id="panelToggle" class="btn ghost" aria-label="Mostrar u ocultar panel">☰</button>
@@ -38,17 +39,25 @@
     <p class="hint" id="hint"></p>
     <div class="ver-bar" id="verBar" aria-label="Versiones"></div>
     <div class="sel-panel" id="selPanel" hidden></div>
+    <div class="quote-bar" id="quoteBar" aria-live="polite"></div>
     <div class="joy" id="joy" aria-hidden="true"><div id="joyKnob"></div></div>
     <noscript><p class="hint">Necesitas JavaScript para ver el recorrido.</p></noscript>
   </div>
 
   <aside class="t-panel">
     <nav class="tabs">
+      <button type="button" data-tab="cotizacion">Precio</button>
       <button type="button" data-tab="versiones" class="on">Versiones</button>
       <button type="button" data-tab="muebles">Muebles</button>
       <button type="button" data-tab="cuartos">Pisos y muros</button>
       <button type="button" data-tab="plano">Tu plano</button>
     </nav>
+
+    <section class="tab" id="tab-cotizacion" hidden>
+      <h3>Cotización de toda la remodelación</h3>
+      <p class="small muted">Con «Elegir materiales» toca cualquier piso, pared o mueble de baño en la vista 3D y escoge el producto de Gilsa. Cada versión tiene su propia cotización.</p>
+      <div id="quoteBox"></div>
+    </section>
 
     <section class="tab" id="tab-versiones">
       <h3>Versiones del espacio</h3>
@@ -107,11 +116,12 @@
 </main>
 
 <dialog id="gilsaDlg" class="gilsa">
-  <form method="dialog" class="g-head"><b>Pisos del catálogo Gilsa</b><input id="gilsaQ" type="search" placeholder="Buscar: madera, mármol, gris…"><button class="x" aria-label="Cerrar">×</button></form>
+  <form method="dialog" class="g-head"><b id="gilsaTitle">Catálogo Gilsa</b><input id="gilsaQ" type="search" placeholder="Buscar: madera, mármol, gris…"><button class="x" aria-label="Cerrar">×</button></form>
+  <div class="g-cats" id="gilsaCats"></div>
   <div class="g-grid" id="gilsaGrid"></div>
 </dialog>
 
-<script src="config.js?v=41"></script>
-<script type="module" src="tour/main.js?v=41"></script>
+<script src="config.js?v=42"></script>
+<script type="module" src="tour/main.js?v=42"></script>
 </body>
 </html>

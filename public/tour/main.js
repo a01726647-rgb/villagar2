@@ -45,7 +45,7 @@ function fresh(plan, withOriginal = false) {
 }
 function load() { try { const s = JSON.parse(localStorage.getItem(KEY)); return s && s.plan && s.versions?.length ? s : null; } catch { return null; } }
 let saveT = 0;
-function save() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} }, 300); }
+function save() { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} }, 300); if (typeof renderQuote === 'function' && catalog) renderQuote(); }
 const ver = () => S.versions.find((v) => v.id === S.current) || S.versions[0];
 
 /* ---------- escena ---------- */
@@ -75,8 +75,10 @@ function rebuild() {
   const sc = sun.shadow.camera, ext = Math.max(b.w, b.d) / 2 + 3;
   sc.left = -ext; sc.right = ext; sc.top = ext; sc.bottom = -ext; sc.near = 1; sc.far = 40; sc.updateProjectionMatrix();
   orbit.target.set(b.cx, 0, b.cz);
+  hovered = null;
   rebuildItems();
   renderUI();
+  renderQuote();
 }
 function rebuildItems() {
   scene.remove(itemsGroup); disposeTree(itemsGroup, true);
@@ -162,7 +164,7 @@ function setMode(m) {
     const b = bounds(S.plan); camera.position.set(b.cx + b.w * 0.2, Math.max(b.w, b.d) * 1.1, b.cz + b.d * 1.0); orbit.target.set(b.cx, 0, b.cz); orbit.update();
   }
   house.ceilings.forEach((c) => (c.visible = m === 'primera'));
-  document.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === m));
+  document.querySelectorAll('button[data-mode]').forEach((b) => b.classList.toggle('on', b.dataset.mode === m));
   hint();
 }
 function setWalls(w) { wallsMode = w; document.querySelectorAll('[data-walls]').forEach((b) => b.classList.toggle('on', b.dataset.walls === w)); }
@@ -211,6 +213,7 @@ canvas.addEventListener('pointerdown', (ev) => {
 });
 canvas.addEventListener('pointermove', (ev) => {
   if (placing && !drag) { movePlacing(ev); return; }
+  if (shopping && !drag && ev.pointerType === 'mouse') setHover(shopTarget(ev));
   if (!drag) return;
   const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
   if (Math.hypot(dx, dy) > 4) drag.moved = true;
@@ -228,6 +231,7 @@ canvas.addEventListener('pointerup', (ev) => {
   if (placing) { finishPlacing(ev); return; }
   if (d.item) { if (d.moved) save(); return; }
   if (d.moved || d.button !== 0) return;
+  if (shopping) { const tg = shopTarget(ev); if (tg) { if (tg.item) pickFixture(tg.item); else pickSurface(tg.room, tg.part); return; } }
   // clic: seleccionar (en edición) o caminar hasta ahí
   if (mode === 'primera') return;
   if (editing) { const h = pick(ev, itemsGroup.children)[0]; if (!h) select(null); }
@@ -438,14 +442,15 @@ function renderRooms() {
     return `<li data-room="${r.id}"><div class="rm-head"><b>${esc(r.name)}</b><small>${ROOM_LABEL[r.type] || ''} · ${r.w.toFixed(1)} × ${r.d.toFixed(1)} m</small><button type="button" class="link" data-go="${r.id}">Ir</button></div>
       <div class="rm-row"><label>Piso <select data-floor="${r.id}">${Object.entries(FLOOR_MATS).map(([k, l]) => `<option value="${k}" ${!f.floor.gilsa && f.floor.mat === k ? 'selected' : ''}>${l}</option>`).join('')}${f.floor.gilsa ? `<option selected value="gilsa">Gilsa: ${esc(f.floor.name || '')}</option>` : ''}</select></label>
       <input type="color" data-fcolor="${r.id}" value="${f.floor.color || '#cccccc'}" title="Color del piso" ${f.floor.gilsa ? 'disabled' : ''}></div>
-      <div class="rm-row"><label>Pared <input type="color" data-wall="${r.id}" value="${f.wall}"></label><button type="button" class="link" data-gilsa="${r.id}">Piso del catálogo Gilsa</button></div></li>`;
+      <div class="rm-row"><label>Pared <input type="color" data-wall="${r.id}" value="${f.wall}"></label></div>
+      <div class="rm-row"><button type="button" class="link" data-gilsa="${r.id}" data-part="floor">Piso de Gilsa</button><button type="button" class="link" data-gilsa="${r.id}" data-part="wall">Azulejo de muro de Gilsa</button>${f.wallTile ? `<small class="muted">${esc(f.wallTile.name)}</small>` : ''}</div></li>`;
   }).join('');
   const room = (id) => (v.rooms[id] = v.rooms[id] || {});
   document.querySelectorAll('[data-floor]').forEach((s) => (s.onchange = () => { if (s.value === 'gilsa') return; const id = s.dataset.floor, f = roomFinish(v, S.plan.rooms.find((r) => r.id === id)).floor; room(id).floor = { mat: s.value, color: f.gilsa ? '#cfc8bd' : f.color }; save(); rebuild(); }));
   document.querySelectorAll('[data-fcolor]').forEach((s) => (s.onchange = () => { const id = s.dataset.fcolor, f = roomFinish(v, S.plan.rooms.find((r) => r.id === id)).floor; room(id).floor = { mat: f.mat || 'porcelanico', color: s.value }; save(); rebuild(); }));
   document.querySelectorAll('[data-wall]').forEach((s) => (s.onchange = () => { room(s.dataset.wall).wall = s.value; save(); rebuild(); }));
   document.querySelectorAll('[data-go]').forEach((b) => (b.onclick = () => { const r = S.plan.rooms.find((q) => q.id === b.dataset.go); me.x = r.x + r.w / 2; me.z = r.y + r.d / 2; for (let k = 0; k < 60 && blocked(me.x, me.z); k++) { me.x = r.x + 0.4 + Math.random() * (r.w - 0.8); me.z = r.y + 0.4 + Math.random() * (r.d - 0.8); } me.target = null; }));
-  document.querySelectorAll('[data-gilsa]').forEach((b) => (b.onclick = () => openGilsa(b.dataset.gilsa)));
+  document.querySelectorAll('[data-gilsa]').forEach((b) => (b.onclick = () => pickSurface(b.dataset.gilsa, b.dataset.part)));
 }
 function renderLibrary() {
   const cats = {};
@@ -466,10 +471,12 @@ function renderSel() {
     ${it.type === 'cuadro' ? '<div class="sp-row"><button type="button" data-sp="art">Otra obra</button></div>' : ''}
     ${['excusado', 'regadera', 'tina', 'refrigerador', 'lavadora', 'lampara_techo', 'espejo', 'cuadro'].includes(it.type) ? '' : `<div class="sp-row sw"><span>Color</span>${sw.map((c) => `<button type="button" class="dot" data-color="${c}" style="background:${c}" aria-label="${c}"></button>`).join('')}</div>`}
     ${same.length ? `<div class="sp-row"><span>Cambiar por</span>${same.map(([k, x]) => `<button type="button" data-swap="${k}">${x.label}</button>`).join('')}</div>` : ''}
+    ${FIXTURE_CATS[it.type] ? `<div class="sp-row"><span>Producto de Gilsa (entra en la cotización)</span>${it.product && catalog?.byId.get(it.product) ? `<img class="sp-img" src="${catalog.byId.get(it.product).img}" alt=""><small>${esc(catalog.byId.get(it.product).name.slice(0, 50))}<br><b>${money.format(catalog.byId.get(it.product).price)}</b></small>` : ''}<button type="button" data-sp="prod">${it.product ? 'Cambiar producto' : 'Elegir producto'}</button></div>` : ''}
     <p class="small muted">${t.wall ? 'Arrástralo por la pared.' : 'Arrástralo para moverlo. R: girar · Supr: quitar.'}</p>`;
   box.querySelectorAll('[data-sp]').forEach((b) => (b.onclick = () => {
     const a = b.dataset.sp;
     if (a === 'close') select(null); if (a === 'rot') rotateSel(Math.PI / 2); if (a === 'dup') duplicateSel(); if (a === 'del') removeSel();
+    if (a === 'prod') pickFixture(it);
     if (a === 'art') { it.seed = Math.floor(Math.random() * 1e6); refreshItem(it); }
   }));
   box.querySelectorAll('[data-var]').forEach((b) => (b.onclick = () => { it.var = b.dataset.var; refreshItem(it); renderSel(); }));
@@ -478,6 +485,7 @@ function renderSel() {
 }
 function toggleEdit(on) {
   editing = on ?? !editing;
+  if (editing && shopping) toggleShop(false);
   document.body.classList.toggle('editing', editing);
   $('#editBtn').classList.toggle('on', editing);
   $('#editBtn').textContent = editing ? 'Listo' : 'Editar muebles';
@@ -494,6 +502,7 @@ function newVersion(fromCurrent) {
   if (!name) return;
   const v = fromCurrent ? JSON.parse(JSON.stringify(base)) : { style, palette, rooms: {}, items: generateLayout(S.plan, style, palette) };
   v.id = 'v' + Math.random().toString(36).slice(2, 8); v.name = name.slice(0, 40);
+  if (!fromCurrent) { v.suggested = false; if (catalog) suggest(v); }
   S.versions.push(v); S.current = v.id; save(); select(null); rebuild();
 }
 $('#vNew').onclick = () => newVersion(false);
@@ -501,7 +510,7 @@ $('#vDup').onclick = () => newVersion(true);
 $('#vRedo').onclick = () => {
   const v = ver(), style = $('#vStyle').value, palette = $('#vPal').value;
   if (!confirm(`¿Volver a acomodar todos los muebles de «${v.name}» con estilo ${STYLES[style].label} y paleta ${PALETTES[palette].label}? Se pierden los cambios a mano de esta versión.`)) return;
-  Object.assign(v, { style, palette, rooms: {}, items: generateLayout(S.plan, style, palette) }); save(); select(null); rebuild();
+  Object.assign(v, { style, palette, rooms: {}, items: generateLayout(S.plan, style, palette), suggested: false }); if (catalog) suggest(v); save(); select(null); rebuild();
 };
 $('#vPal').onchange = () => { // cambiar solo los colores, sin mover nada
   const v = ver(), to = $('#vPal').value; v.items = recolor(v.items, v.palette, to); v.palette = to;
@@ -517,8 +526,9 @@ $('#vDel').onclick = () => {
 $('#vEmpty').onclick = () => { const v = ver(); if (!confirm(`¿Quitar todos los muebles de «${v.name}»?`)) return; v.items = []; save(); select(null); rebuildItems(); renderVersions(); };
 
 $('#editBtn').onclick = () => toggleEdit();
-document.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
+document.querySelectorAll('button[data-mode]').forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
 document.querySelectorAll('[data-walls]').forEach((b) => (b.onclick = () => setWalls(b.dataset.walls)));
+const openTab = (name) => document.querySelector(`[data-tab="${name}"]`).click();
 document.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => {
   document.querySelectorAll('[data-tab]').forEach((x) => x.classList.toggle('on', x === b));
   document.querySelectorAll('.tab').forEach((t) => (t.hidden = t.id !== 'tab-' + b.dataset.tab));
@@ -531,28 +541,217 @@ $('#shotBtn').onclick = () => {
   const a = document.createElement('a'); a.download = `villagar-${ver().name.replace(/[^\w-]+/g, '-').toLowerCase()}.png`; a.href = canvas.toDataURL('image/png'); a.click();
 };
 
-/* ---------- pisos del catálogo Gilsa ---------- */
-let catalog = null, gilsaRoom = null;
-async function openGilsa(roomId) {
-  gilsaRoom = roomId;
-  const dlg = $('#gilsaDlg'); dlg.showModal();
-  if (!catalog) {
-    $('#gilsaGrid').innerHTML = '<p class="muted">Cargando catálogo…</p>';
-    try { catalog = await (await fetch('data/catalog.json')).json(); } catch { $('#gilsaGrid').innerHTML = '<p class="muted">No se pudo cargar el catálogo.</p>'; return; }
+/* ---------- materiales de Gilsa y cotización de toda la remodelación ---------- */
+const money = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
+const num = (n) => (+n).toLocaleString('es-MX', { maximumFractionDigits: 2 });
+// Qué productos del catálogo puede llevar cada mueble de baño
+const FIXTURE_CATS = { excusado: ['sanitarios'], lavabo: ['lavabos', 'muebles-bano'], regadera: ['griferia-regadera'], tina: ['tinas', 'griferia-tina'], espejo: ['espejos', 'botiquines'] };
+const WET = new Set(['bano', 'cocina', 'lavanderia']);
+let catalog = null, shopping = false;
+const opts = () => (S.quote = S.quote || { install: true, waste: true });
+async function getCatalog() {
+  if (catalog) return catalog;
+  const c = await (await fetch('data/catalog.json')).json();
+  const m = +((cfg.pricing || {}).margin) || 0; // mismo margen que la página principal y el Worker
+  if (m) c.products.forEach((p) => { if (p.price) p.price = Math.round(p.price * (1 + m / 100) * 100) / 100; });
+  c.products = c.products.filter((p) => p.price > 0 && p.img && !/^\s*(DES\s+\d|DESCONTINUADO)/i.test(p.name));
+  c.byId = new Map(c.products.map((p) => [p.id, p]));
+  c.kind = Object.fromEntries(c.categories.map((k) => [k.key, k.kind]));
+  c.label = Object.fromEntries(c.categories.map((k) => [k.key, k.label]));
+  return (catalog = c);
+}
+function installRate(p, kind) {
+  const c = cfg.install; if (!c) return 0;
+  if (kind === 'objeto') return (c.pieza || {})[p.cat] ?? c.piezaDefault ?? 0;
+  if ((c.m2 || {})[p.cat] != null) return c.m2[p.cat];
+  if (kind === 'muro') return c.muro || 0;
+  return ((p.tile && Math.max(...p.tile.map(Number)) >= 60) ? c.pisoGranFormato : c.piso) || 0;
+}
+/** m² de muro de un cuarto: perímetro × altura, menos puertas y ventanas. */
+function wallArea(room) {
+  const H = S.plan.height || 2.5; let a = 0;
+  for (const e of wallEdges(S.plan, room)) { a += e.len * H; for (const o of e.open) a -= Math.abs(o.b - o.a) * (o.kind === 'door' ? 2.1 : 1.3); }
+  return Math.max(0, a);
+}
+const unitPrice = (p) => p.m2PerBox ? `${money.format(p.price)} caja de ${num(p.m2PerBox)} m² · ${money.format(p.price / p.m2PerBox)}/m²` : money.format(p.price) + (catalog.kind[p.cat] === 'objeto' ? ' pieza' : '/m²');
+
+/** Renglones de la cotización de la versión que se está viendo. */
+function quoteLines() {
+  if (!catalog) return [];
+  const v = ver(), o = opts(), waste = o.waste ? 1.1 : 1, out = [];
+  const line = (room, what, p, kind, qty, ref) => {
+    let units, unitText;
+    if (kind === 'objeto') { units = qty; unitText = qty === 1 ? 'pieza' : 'piezas'; }
+    else if (p.m2PerBox) { units = Math.ceil(qty * waste / p.m2PerBox); unitText = units === 1 ? 'caja' : 'cajas'; }
+    else { units = +(qty * waste).toFixed(2); unitText = 'm²'; }
+    out.push({ room, what, p, kind, qty, units, unitText, subtotal: units * p.price, install: (kind === 'objeto' ? units : qty) * installRate(p, kind), ref });
+  };
+  for (const r of S.plan.rooms) {
+    const f = v.rooms[r.id] || {};
+    const flp = f.floor?.gilsa && catalog.byId.get(f.floor.gilsa); if (flp) line(r, 'Piso', flp, 'piso', +(r.w * r.d).toFixed(2), { room: r.id, part: 'floor' });
+    const wp = f.wallTile && catalog.byId.get(f.wallTile.gilsa); if (wp) line(r, 'Muros', wp, 'muro', +wallArea(r).toFixed(2), { room: r.id, part: 'wall' });
+    for (const it of v.items) if (it.room === r.id && it.product) { const pp = catalog.byId.get(it.product); if (pp) line(r, TYPES[it.type].label, pp, 'objeto', 1, { item: it.id }); }
   }
-  renderGilsa();
+  return out;
 }
-function renderGilsa() {
-  const q = $('#gilsaQ').value.trim().toLowerCase(), kinds = new Set(catalog.categories.filter((c) => c.kind === 'piso').map((c) => c.key));
-  const list = catalog.products.filter((p) => kinds.has(p.cat) && p.img && !/^\s*(DES\s+\d|DESCONTINUADO)/i.test(p.name) && (!q || p.name.toLowerCase().includes(q) || (p.attrs?.color || '').toLowerCase().includes(q))).slice(0, 60);
-  $('#gilsaGrid').innerHTML = list.map((p) => `<button type="button" data-p="${p.id}"><img src="${p.img}" alt="" loading="lazy"><span>${esc(p.name.slice(0, 40))}</span></button>`).join('') || '<p class="muted">Sin resultados.</p>';
-  $('#gilsaGrid').querySelectorAll('[data-p]').forEach((b) => (b.onclick = () => {
-    const p = catalog.products.find((x) => x.id === b.dataset.p), v = ver();
-    (v.rooms[gilsaRoom] = v.rooms[gilsaRoom] || {}).floor = { gilsa: p.id, img: p.img, tile: p.tile, name: p.name.slice(0, 30) };
-    $('#gilsaDlg').close(); save(); rebuild();
+function quoteTotals(ls) {
+  const pr = cfg.pricing || {}, o = opts();
+  const materials = ls.reduce((s, x) => s + x.subtotal, 0), install = o.install && cfg.install ? ls.reduce((s, x) => s + x.install, 0) : 0;
+  const service = ls.length ? Math.round(((+pr.serviceFixed || 0) + (materials + install) * (+pr.servicePercent || 0) / 100) * 100) / 100 : 0;
+  const total = materials + install + service, pct = +((cfg.payments || {}).depositPercent ?? 10);
+  return { materials, install, service, total, pct, deposit: Math.round(total * pct) / 100 };
+}
+
+/** Sugerencia inicial: un producto real de Gilsa para cada piso, los muros de baño y cocina y los muebles de baño. */
+function suggest(v) {
+  const ppm = (p) => p.m2PerBox ? p.price / p.m2PerBox : p.price;
+  const median = (list) => { const l = list.slice().sort((a, b) => ppm(a) - ppm(b)); return l[Math.floor(l.length / 2)]; };
+  const pickFloor = (mat, color) => {
+    const P = catalog.products, by = (cats, re) => P.filter((p) => cats.includes(p.cat) && (!re || re.test(p.name)));
+    const lists = {
+      madera: [by(['vinilico-spc', 'laminados', 'madera-ingenieria']), by(['piso-porcelanico'], /MADERA|WOOD|ROBLE|OAK/i)],
+      marmol: [by(['piso-porcelanico'], /MARMOL|M[AÁ]RMOL|CARRARA|CALACATTA|MARBLE|STATUARIO/i)],
+      cemento: [by(['piso-porcelanico'], /CEMENT|CONCRET|GRIS|GREY|GRAY/i)],
+      ceramico: [by(['piso-ceramico'])], vinilico: [by(['vinilico-spc', 'vinilico-pvc'])],
+    }[mat] || [by(['piso-porcelanico'], /BLANCO|BONE|BEIGE|CREMA|WHITE|IVORY/i)];
+    return median(lists.find((l) => l.length) || by(['piso-porcelanico']));
+  };
+  for (const r of S.plan.rooms) {
+    const f = (v.rooms[r.id] = v.rooms[r.id] || {}), fin = roomFinish(v, r);
+    if (!f.floor?.gilsa) { const p = pickFloor(fin.floor.mat, fin.floor.color); if (p) f.floor = { gilsa: p.id, img: p.img, tile: p.tile, name: p.name.slice(0, 40) }; }
+    if (!f.wallTile && (r.type === 'bano')) { const p = median(catalog.products.filter((x) => ['muro-ceramico', 'muro-porcelanico'].includes(x.cat))); if (p) f.wallTile = { gilsa: p.id, img: p.img, tile: p.tile, name: p.name.slice(0, 40) }; }
+  }
+  for (const it of v.items) if (FIXTURE_CATS[it.type] && !it.product && (it.type !== 'espejo' || S.plan.rooms.find((r) => r.id === it.room)?.type === 'bano')) {
+    const p = median(catalog.products.filter((x) => x.cat === FIXTURE_CATS[it.type][0])); if (p) it.product = p.id;
+  }
+  v.suggested = true;
+}
+
+function renderQuote() {
+  const bar = $('#quoteBar'), box = $('#quoteBox');
+  if (!catalog) { bar.innerHTML = '<span>Calculando precio…</span>'; return; }
+  const ls = quoteLines(), t = quoteTotals(ls), o = opts();
+  bar.innerHTML = ls.length
+    ? `<span>Remodelación completa</span><b>${money.format(t.total)}</b><small>${o.install && cfg.install ? 'materiales + instalación' : 'solo materiales'} · ${ls.length} conceptos</small><button type="button" data-tab-go="cotizacion">Ver detalle</button>`
+    : `<span>Aún no eliges materiales</span><button type="button" id="qSuggest2">Sugerir materiales</button>`;
+  bar.querySelector('[data-tab-go]')?.addEventListener('click', () => openTab('cotizacion'));
+  bar.querySelector('#qSuggest2')?.addEventListener('click', () => { suggest(ver()); save(); rebuild(); });
+  const rooms = S.plan.rooms.map((r) => [r, ls.filter((l) => l.room === r)]).filter(([, l]) => l.length);
+  box.innerHTML = `<label class="chk"><input type="checkbox" id="qInstall" ${o.install ? 'checked' : ''}> Incluir instalación (mano de obra)</label>
+    <label class="chk"><input type="checkbox" id="qWaste" ${o.waste ? 'checked' : ''}> Agregar 10 % de merma en pisos y muros</label>
+    ${rooms.map(([r, l]) => `<div class="q-room"><h5>${esc(r.name)}</h5>${l.map((x, i) => `<div class="q-line">
+      <img src="${x.p.img}" alt="" loading="lazy"><div><b>${x.what}</b><span>${esc(x.p.name.slice(0, 60))}</span>
+      <small>${x.kind === 'objeto' ? '1 pieza' : `${num(x.qty)} m² → ${num(x.units)} ${x.unitText}`} × ${money.format(x.p.price)}${o.install && cfg.install && x.install ? ` · instalación ${money.format(x.install)}` : ''}</small></div>
+      <div class="q-amt">${money.format(x.subtotal)}<span><button type="button" class="link" data-q="${ls.indexOf(x)}" data-qa="change">Cambiar</button> <button type="button" class="link danger" data-q="${ls.indexOf(x)}" data-qa="del">Quitar</button></span></div></div>`).join('')}</div>`).join('') || '<p class="muted small">Toca «Elegir materiales» y luego un piso, una pared o un mueble de baño en la vista 3D.</p>'}
+    <dl class="q-tot">
+      <dt>Materiales</dt><dd>${money.format(t.materials)}</dd>
+      ${o.install && cfg.install ? `<dt>Instalación aprox.</dt><dd>${money.format(t.install)}</dd>` : ''}
+      ${t.service ? `<dt>${esc((cfg.pricing || {}).serviceLabel || 'Servicio')}</dt><dd>${money.format(t.service)}</dd>` : ''}
+      <dt class="big">Total</dt><dd class="big">${money.format(t.total)}</dd>
+      ${ls.length && t.pct < 100 ? `<dt>Anticipo (${t.pct} %)</dt><dd>${money.format(t.deposit)}</dd>` : ''}
+    </dl>
+    <p class="small muted">Precios de Gilsa con IVA. Medidas tomadas del plano; se confirman en la visita.</p>
+    <div class="row">${ls.length ? `<button type="button" class="btn" id="qPay">Pagar anticipo ${money.format(t.deposit)}</button><button type="button" class="btn ghost" id="qWa">Enviar por WhatsApp</button>` : ''}<button type="button" class="btn ghost" id="qSuggest">Sugerir materiales</button></div>`;
+  $('#qInstall').onchange = (e) => { o.install = e.target.checked; save(); renderQuote(); };
+  $('#qWaste').onchange = (e) => { o.waste = e.target.checked; save(); renderQuote(); };
+  $('#qSuggest').onclick = () => { suggest(ver()); save(); rebuild(); };
+  box.querySelectorAll('[data-qa]').forEach((b) => (b.onclick = () => {
+    const x = ls[+b.dataset.q], v = ver();
+    if (b.dataset.qa === 'change') return x.ref.item ? pickFixture(itemById(x.ref.item)) : pickSurface(x.ref.room, x.ref.part);
+    if (x.ref.item) delete itemById(x.ref.item).product;
+    else if (x.ref.part === 'floor') delete v.rooms[x.ref.room].floor; else delete v.rooms[x.ref.room].wallTile;
+    save(); rebuild();
   }));
+  if ($('#qPay')) $('#qPay').onclick = () => payDeposit(ls, t);
+  if ($('#qWa')) $('#qWa').onclick = () => {
+    const txt = `Hola, quiero cotizar la remodelación de «${S.plan.name}» (versión ${ver().name}):\n` + ls.map((x) => `• ${x.room.name} – ${x.what}: ${x.p.name} (${x.kind === 'objeto' ? '1 pieza' : `${num(x.units)} ${x.unitText}`}) ${money.format(x.subtotal)}`).join('\n') +
+      `\nTotal aprox.: ${money.format(t.total)}${o.install ? ' con instalación' : ''}.`;
+    open(`https://wa.me/${(cfg.company || {}).whatsapp || ''}?text=${encodeURIComponent(txt)}`, '_blank', 'noopener');
+  };
 }
-$('#gilsaQ').oninput = () => catalog && renderGilsa();
+async function payDeposit(ls, t) {
+  const btn = $('#qPay'), api = (cfg.aiEndpoint || '').replace(/\/+$/, '');
+  const merged = new Map();
+  for (const x of ls) { const k = x.p.id + '|' + x.kind, m = merged.get(k); if (m) m.qty += x.qty; else merged.set(k, { id: x.p.id, qty: +x.qty.toFixed(2), kind: x.kind }); }
+  btn.disabled = true; btn.textContent = 'Abriendo pago seguro…';
+  try {
+    const r = await fetch(api + '/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: [...merged.values()].slice(0, 30), waste: opts().waste, install: opts().install, space: 'Casa completa (recorrido 3D)', dims: `${S.plan.name} · ${ver().name}` }) });
+    const j = await r.json().catch(() => ({}));
+    if (j.url) { location.href = j.url; return; }
+    if ([404, 405, 501, 500].includes(r.status) || !r.ok) throw new Error(/producto|cotizaci/i.test(j.error?.message || '') ? j.error.message : 'Modo de prueba: el pago en línea todavía no está activado en el servidor (falta STRIPE_SECRET_KEY y pay.js en Cloudflare). La cotización sí está lista.');
+  } catch (e) { alert(e.message || 'No se pudo abrir el pago.'); }
+  btn.disabled = false; btn.textContent = `Pagar anticipo ${money.format(t.deposit)}`;
+}
+
+/* Selector de productos de Gilsa */
+let pickerOnPick = null, pickerCats = [], pickerCat = '';
+async function openPicker(title, cats, onPick, extra = '') {
+  await getCatalog();
+  pickerOnPick = onPick; pickerCats = cats; pickerCat = '';
+  $('#gilsaTitle').textContent = title; $('#gilsaQ').value = '';
+  $('#gilsaCats').innerHTML = (cats.length > 1 ? `<button type="button" data-c="" class="on">Todos</button>` : '') + (cats.length > 1 ? cats.map((c) => `<button type="button" data-c="${c}">${esc(catalog.label[c])}</button>`).join('') : '') + extra;
+  $('#gilsaCats').querySelectorAll('[data-c]').forEach((b) => (b.onclick = () => { pickerCat = b.dataset.c; $('#gilsaCats').querySelectorAll('[data-c]').forEach((x) => x.classList.toggle('on', x === b)); renderPicker(); }));
+  $('#gilsaCats').querySelector('[data-none]')?.addEventListener('click', () => { $('#gilsaDlg').close(); onPick(null); });
+  $('#gilsaDlg').showModal(); renderPicker();
+}
+function renderPicker() {
+  const q = $('#gilsaQ').value.trim().toLowerCase(), cats = pickerCat ? [pickerCat] : pickerCats;
+  const list = catalog.products.filter((p) => cats.includes(p.cat) && (!q || p.name.toLowerCase().includes(q) || (p.attrs?.color || '').toLowerCase().includes(q))).slice(0, 80);
+  $('#gilsaGrid').innerHTML = list.map((p) => `<button type="button" data-p="${p.id}"><img src="${p.img}" alt="" loading="lazy"><span>${esc(p.name.slice(0, 48))}</span><b>${unitPrice(p)}</b></button>`).join('') || '<p class="muted">Sin resultados.</p>';
+  $('#gilsaGrid').querySelectorAll('[data-p]').forEach((b) => (b.onclick = () => { $('#gilsaDlg').close(); pickerOnPick(catalog.byId.get(b.dataset.p)); }));
+}
+$('#gilsaQ').oninput = () => catalog && renderPicker();
+const catsOf = (kind) => catalog.categories.filter((c) => c.kind === kind).map((c) => c.key);
+async function pickSurface(roomId, part) {
+  await getCatalog();
+  const r = S.plan.rooms.find((x) => x.id === roomId), v = ver(), f = (v.rooms[roomId] = v.rooms[roomId] || {});
+  const wall = part === 'wall';
+  openPicker(`${wall ? 'Muros' : 'Piso'} · ${r.name} (${num(wall ? wallArea(r) : r.w * r.d)} m²)`, catsOf(wall ? 'muro' : 'piso'), (p) => {
+    const rec = p && { gilsa: p.id, img: p.img, tile: p.tile, name: p.name.slice(0, 40) };
+    if (wall) { if (rec) f.wallTile = rec; else delete f.wallTile; } else if (rec) f.floor = rec; else delete f.floor;
+    save(); rebuild();
+  }, wall && f.wallTile ? '<button type="button" data-none>Sin azulejo (solo pintura)</button>' : '');
+}
+async function pickFixture(it) {
+  await getCatalog();
+  openPicker(`${TYPES[it.type].label} · ${S.plan.rooms.find((r) => r.id === it.room)?.name || ''}`, FIXTURE_CATS[it.type], (p) => {
+    if (p) it.product = p.id; else delete it.product; save(); renderQuote(); renderSel();
+  }, it.product ? '<button type="button" data-none>No cotizar esta pieza</button>' : '');
+}
+function toggleShop(on) {
+  shopping = on ?? !shopping;
+  if (shopping && editing) toggleEdit(false);
+  document.body.classList.toggle('shopping', shopping);
+  $('#shopBtn').classList.toggle('on', shopping);
+  $('#shopBtn').textContent = shopping ? 'Listo' : 'Elegir materiales';
+  if (!shopping) setHover(null);
+  hint(shopping ? 'Toca un piso, una pared o un mueble de baño (excusado, lavabo, regadera, tina, espejo) para elegir el producto de Gilsa. El precio se actualiza solo.' : undefined);
+  if (shopping) getCatalog().then(renderQuote);
+}
+$('#shopBtn').onclick = () => toggleShop();
+/** Lo que se puede cambiar bajo el cursor: piso, muro o mueble de baño. */
+function shopTarget(ev) {
+  const objs = [...house.floors, ...house.walls.map((w) => w.mesh), ...itemsGroup.children];
+  for (const h of pick(ev, objs)) {
+    const ud = h.object.userData;
+    if (ud.itemId) { const it = itemById(ud.itemId); if (it && FIXTURE_CATS[it.type]) return { item: it, obj: h.object }; continue; }
+    if (ud.kind === 'floor') return { room: ud.room, part: 'floor', obj: h.object };
+    if (ud.kind === 'wall') return { room: ud.room, part: 'wall', obj: h.object };
+  }
+  return null;
+}
+let hovered = null;
+function setHover(tg) {
+  const mats = (t) => { if (!t) return []; if (t.item) { const out = []; itemObjs.get(t.item.id)?.traverse((m) => m.isMesh && out.push(...[].concat(m.material))); return out; }
+    if (t.part === 'floor') return [t.obj.material];
+    return house.walls.filter((w) => w.mesh.userData.room === t.room).flatMap((w) => [].concat(w.mesh.material).filter((m, i) => i !== 2)); };
+  const key = (t) => t ? (t.item ? 'i' + t.item.id : t.room + t.part) : '';
+  if (key(tg) === key(hovered)) return;
+  for (const m of new Set(mats(hovered))) if (m.emissive) m.emissive.setHex(m.userData.em0 ?? 0);
+  hovered = tg;
+  for (const m of new Set(mats(tg))) if (m.emissive) { m.userData.em0 = m.userData.em0 ?? m.emissive.getHex(); m.emissive.setHex(0x2c6b4f); }
+  canvas.style.cursor = tg ? 'pointer' : '';
+}
 
 /* ---------- subir plano y fotos ---------- */
 function shrink(file, max = 1600) {
@@ -650,4 +849,9 @@ setMode('tercera');
 setWalls('corte');
 renderPlanTable();
 requestAnimationFrame(frame);
-window.TOUR = { S: () => S, me, setMode, setWalls, select, toggleEdit, ver };
+getCatalog().then(() => {
+  let changed = false;
+  for (const v of S.versions) if (!v.suggested) { suggest(v); changed = true; }
+  if (changed) { save(); rebuild(); } else renderQuote();
+}).catch(() => { $('#quoteBar').innerHTML = '<span>No se pudo cargar el catálogo de precios.</span>'; });
+window.TOUR = { shopTarget, setHover, quoteLines, quoteTotals, toggleShop, pickSurface, S: () => S, me, setMode, setWalls, select, toggleEdit, ver };
