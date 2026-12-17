@@ -21,3 +21,11 @@ los proyectos se guardan solo en el dispositivo del cliente. Para activarlas (gr
 
 Listo: la página lo detecta sola. Las contraseñas se guardan cifradas (PBKDF2); cada proyecto guarda la foto,
 los productos, las medidas y la imagen final. Límite: 30 proyectos por cliente.
+
+## Asesor por chat (GPT-6.3 Astra)
+
+La burbuja "Asesor" de la página llama a `POST /chat` de este Worker (`src/chat.js`). Usa la misma `OPENAI_API_KEY`;
+no necesita otra clave. El modelo busca productos en `https://villagar.xyz/data/catalog.json` con una herramienta
+que corre en el Worker. Variables opcionales: `CHAT_MODEL` (por defecto `gpt-6.3-astra`), `CHAT_EFFORT`
+(`low` por defecto), `CATALOG_URL`. Costo medido: ~3,500 tokens de entrada y ~300 de salida por pregunta (≈ US$0.04).
+Para publicarlo hay que subir `src/index.js`, `src/accounts.js` **y** `src/chat.js`.

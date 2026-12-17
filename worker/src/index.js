@@ -1,8 +1,10 @@
 // Worker de Cloudflare:
 //  · POST /            → recibe la foto y los productos y se los manda a OpenAI (edición de imágenes) con OPENAI_API_KEY.
+//  · POST /chat       → asesor por chat (GPT-6.3 Astra) que recomienda productos del catálogo Gilsa.
 //  · /auth/*, /me, /projects → cuentas de clientes y proyectos guardados (necesita el KV "DB" en wrangler.toml).
 // La IA no guarda fotos; solo se guardan los proyectos que el cliente decide guardar en su cuenta.
 import { handleAccounts } from './accounts.js';
+import { handleChat } from './chat.js';
 const DEFAULT_MODEL = 'gpt-image-2';
 const DEFAULT_QUALITY = 'low'; // low | medium | high
 const DEFAULT_ORIGINS = 'https://a01726647-rgb.github.io,https://villagar.xyz,https://www.villagar.xyz,http://localhost:3000';
@@ -26,6 +28,7 @@ export default {
     if (!allowed) return json(403, 'Origen no permitido');
     const path = new URL(request.url).pathname.replace(/\/+$/, '');
     if (/^\/(auth|me|projects)(\/|$)/.test(path)) return handleAccounts(request, env, path, cors);
+    if (path === '/chat') return handleChat(request, env, cors);
     if (request.method !== 'POST') return json(405, 'Usa POST');
     if (!env.OPENAI_API_KEY) return json(500, 'Falta guardar OPENAI_API_KEY en el Worker');
     const len = +request.headers.get('Content-Length') || 0;
