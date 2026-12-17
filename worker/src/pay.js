@@ -8,7 +8,7 @@
 const CATALOG_URL = 'https://villagar.xyz/data/catalog.json';
 const DEPOSIT_PERCENT = 10; // anticipo; 100 = cobrar el total
 // Presupuesto: iguales a public/config.js → pricing.
-const PRICING = { margin: 0, serviceFixed: 0, servicePercent: 0, serviceLabel: 'Servicio Villagar (diseño, visita y supervisión)' };
+const PRICING = { margin: 10, serviceFixed: 0, servicePercent: 0, serviceLabel: 'Servicio Villagar (diseño, visita y supervisión)' };
 const TZ = 'America/Monterrey';
 
 // Mismas tarifas de instalación que public/config.js (pesos con IVA). Si cambias una, cambia la otra.
