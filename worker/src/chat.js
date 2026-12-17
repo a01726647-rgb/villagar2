@@ -1,12 +1,12 @@
-// Asesor por chat (POST /chat): responde dudas de remodelación con GPT-6.3 Astra y recomienda productos
+// Asesor por chat (POST /chat): responde dudas de remodelación con GPT-5.4 mini (barato: ~US$0.005 por pregunta) y recomienda productos
 // reales del catálogo Gilsa de Villagar. El modelo busca en el catálogo con una herramienta que corre aquí
 // en el Worker, así no se manda el catálogo completo en cada mensaje (más barato y más rápido).
 
-const CHAT_MODEL = 'gpt-6.3-astra';
+const CHAT_MODEL = 'gpt-5.4-mini'; // gpt-5.4-nano es aún más barato; gpt-6.3-astra ~10× más caro
 const CATALOG_URL = 'https://villagar.xyz/data/catalog.json';
-const MAX_TURNS = 12;         // mensajes de historial que se mandan
+const MAX_TURNS = 8;          // mensajes de historial que se mandan
 const MAX_CHARS = 1500;       // por mensaje del cliente
-const MAX_ROUNDS = 4;         // vueltas de búsqueda en el catálogo por respuesta
+const MAX_ROUNDS = 2;         // vueltas de búsqueda en el catálogo por respuesta
 
 let catalog = null, catalogAt = 0;
 async function getCatalog(env) {
@@ -25,6 +25,13 @@ const norm = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g,
 const discontinued = (p) => /^\s*(DES\s+\d|DESCONTINUADO\b)/i.test(p.name || '');
 
 function searchProducts(c, a) {
+  // Si no hay resultados, se afloja la búsqueda: primero sin palabras, luego sin color.
+  let r = searchStrict(c, a);
+  if (r.productos.length < 3 && a.texto) r = { ...searchStrict(c, { ...a, texto: '' }), nota: `Sin resultados para "${a.texto}"; se muestran opciones sin esa palabra.` };
+  if (r.productos.length < 3 && a.color) r = { ...searchStrict(c, { ...a, texto: '', color: '' }), nota: `Pocas opciones en ${a.color}; se muestran otros colores.` };
+  return r;
+}
+function searchStrict(c, a) {
   const words = norm(a.texto).split(/\s+/).filter((w) => w.length > 2);
   const cats = (a.categorias || []).filter((k) => c.kind[k]);
   const out = [];
@@ -46,9 +53,9 @@ function searchProducts(c, a) {
   }
   const sortKey = (x) => x.precio_m2 ?? x.precio_pieza;
   out.sort((x, y) => (a.orden === 'caro' ? sortKey(y) - sortKey(x) : sortKey(x) - sortKey(y)));
-  // Variedad: hasta 3 por categoría y 12 en total
+  // Variedad: hasta 3 por categoría y 8 en total
   const per = {}, pick = [];
-  for (const x of out) { if ((per[x.categoria] = (per[x.categoria] || 0) + 1) <= 3) pick.push(x); if (pick.length >= 12) break; }
+  for (const x of out) { if ((per[x.categoria] = (per[x.categoria] || 0) + 1) <= 3) pick.push(x); if (pick.length >= 8) break; }
   return { total_encontrados: out.length, productos: pick };
 }
 
@@ -76,7 +83,7 @@ function instructions(c, ctx) {
   return `Eres el asesor de remodelación de Villagar (villagar.xyz), un visualizador que pone pisos, recubrimientos y productos de baño de Gilsa en la foto del cliente y le da una cotización.
 Responde en español de México, cálido y profesional, breve (máximo ~120 palabras salvo que pidan detalle). Usa listas cortas cuando ayuden.
 Sabes de materiales: porcelánico vs cerámico vs gres, vinílico SPC/PVC (resistente al agua), laminados (no para zonas húmedas), madera de ingeniería, PEI/tráfico, antiderrapante en baños y exteriores, gran formato, juntas, mermas (~10 %), mantenimiento.
-Cuando recomiendes productos concretos, búscalos SIEMPRE con buscar_productos y menciona como máximo 4. Escribe cada producto recomendado como [[p:ID]] (el ID exacto del resultado) seguido de una frase de por qué; la página lo convierte en una tarjeta con foto y precio, así que no repitas el precio.
+Cuando recomiendes productos concretos, búscalos SIEMPRE con buscar_productos y menciona como máximo 4. Escribe cada producto recomendado como [[p:ID]] (el ID exacto del resultado) seguido de una frase de por qué; la página lo convierte en una tarjeta con foto y precio, así que no repitas ni el nombre ni el precio.
 Nunca inventes productos, precios, existencias, tiempos de entrega ni datos de contacto. Precios: de referencia, en pesos con IVA, publicados en gilsa.com (${c.updated}). La instalación en la cotización es aproximada.
 Si preguntan algo ajeno a remodelación o a Villagar, dilo amablemente y regresa al tema. No pidas datos personales.
 Para estimar material: m² × 1.10 y redondear a cajas completas.
@@ -111,8 +118,8 @@ export async function handleChat(request, env, cors) {
       method: 'POST',
       headers: { Authorization: `Bearer ${env.OPENAI_API_KEY}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        model: env.CHAT_MODEL || CHAT_MODEL, tools: TOOLS, max_output_tokens: 2000,
-        reasoning: { effort: env.CHAT_EFFORT || 'low' }, ...payload,
+        model: env.CHAT_MODEL || CHAT_MODEL, tools: TOOLS, max_output_tokens: 900,
+        reasoning: { effort: env.CHAT_EFFORT || 'none' }, ...payload,
       }),
     });
     const j = await r.json().catch(() => ({}));
@@ -134,7 +141,8 @@ export async function handleChat(request, env, cors) {
         const result = fc.name === 'buscar_productos' ? searchProducts(c, args) : { error: 'herramienta desconocida' };
         return { type: 'function_call_output', call_id: fc.call_id, output: JSON.stringify(result) };
       });
-      res = await call({ instructions: instructions(c, body.context), previous_response_id: res.id, input: outputs });
+      // En la última vuelta ya no puede buscar: tiene que contestar con lo que encontró.
+      res = await call({ instructions: instructions(c, body.context), previous_response_id: res.id, input: outputs, ...(round === MAX_ROUNDS - 1 && { tool_choice: 'none' }) });
       add(res.usage);
     }
     const text = (res.output || []).filter((o) => o.type === 'message')

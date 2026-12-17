@@ -21,7 +21,7 @@
     </button>
     <section class="chat-panel" id="chatPanel" role="dialog" aria-label="Asesor de remodelación" hidden>
       <header class="chat-head">
-        <div><strong>Asesor Villagar</strong><small>Respuestas con IA · productos y precios de Gilsa</small></div>
+        <div><strong>Asesor Villagar</strong><small>Con IA · productos y precios de Gilsa</small></div>
         <button type="button" class="chat-new" title="Nueva conversación">Nueva</button>
         <button type="button" class="chat-x" aria-label="Cerrar">×</button>
       </header>
