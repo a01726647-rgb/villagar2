@@ -1,8 +1,10 @@
 // Worker de Cloudflare:
 //  · POST /            → recibe la foto y los productos y se los manda a OpenAI (edición de imágenes) con OPENAI_API_KEY.
+//  · /checkout, /checkout/status → pago de la cotización con Stripe Checkout (necesita STRIPE_SECRET_KEY).
 //  · /auth/*, /me, /projects → cuentas de clientes y proyectos guardados (necesita el KV "DB" en wrangler.toml).
 // La IA no guarda fotos; solo se guardan los proyectos que el cliente decide guardar en su cuenta.
 import { handleAccounts } from './accounts.js';
+import { handlePay } from './pay.js';
 const DEFAULT_MODEL = 'gpt-image-2';
 const DEFAULT_QUALITY = 'low'; // low | medium | high
 const DEFAULT_ORIGINS = 'https://a01726647-rgb.github.io,https://villagar.xyz,https://www.villagar.xyz,http://localhost:3000';
@@ -26,6 +28,7 @@ export default {
     if (!allowed) return json(403, 'Origen no permitido');
     const path = new URL(request.url).pathname.replace(/\/+$/, '');
     if (/^\/(auth|me|projects)(\/|$)/.test(path)) return handleAccounts(request, env, path, cors);
+    if (/^\/checkout(\/status)?$/.test(path)) return handlePay(request, env, path, cors, origin);
     if (request.method !== 'POST') return json(405, 'Usa POST');
     if (!env.OPENAI_API_KEY) return json(500, 'Falta guardar OPENAI_API_KEY en el Worker');
     const len = +request.headers.get('Content-Length') || 0;

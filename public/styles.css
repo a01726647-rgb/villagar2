@@ -585,3 +585,9 @@ html.studio-on { overflow: hidden; }
 @media (max-width: 480px) { .acc-proj { grid-template-columns: 60px 1fr; } .acc-proj img { width: 60px; height: 46px; } .acc-actions { grid-column: 1 / -1; } .acc-actions .btn.primary { flex: 1; } }
 @media print { .acc-modal, #saveBtn { display: none !important; } }
 
+
+/* ---------- Pago en línea (Stripe) ---------- */
+.pay-note { margin: .25rem 0 0; }
+.pay-banner { position: sticky; top: 0; z-index: 70; display: flex; align-items: center; gap: 1rem; justify-content: center; padding: .8rem 1rem; background: #fff7e6; color: var(--ink); border-bottom: 1px solid #f0dfb8; font-size: 15px; text-align: center; }
+.pay-banner.ok { background: var(--accent-soft); border-color: #cfdcd4; }
+.pay-banner button { border: 0; background: transparent; font-size: 22px; line-height: 1; cursor: pointer; color: var(--muted); }

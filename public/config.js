@@ -6,6 +6,10 @@ window.VILLAGAR_CONFIG = {
   aiModel: 'gpt-image-2',   // modelo de OpenAI para editar la foto
   aiQuality: 'low',         // low (más barato) | medium | high (mejor y más caro)
 
+  // Pago en línea de la cotización con Stripe (el botón aparece cuando el Worker tiene STRIPE_SECRET_KEY).
+  // depositPercent: % que se cobra en línea (anticipo). 100 = cobrar el total. Debe ser igual a DEPOSIT_PERCENT del Worker.
+  payments: { depositPercent: 50 },
+
   // Datos de contacto que aparecen en el pie de página. Los campos vacíos no se muestran.
   company: {
     email: 'servicioalcliente@gilsa.com',
