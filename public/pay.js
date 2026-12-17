@@ -6,6 +6,8 @@
   const api = cfg.aiEndpoint.replace(/\/+$/, '');
   const pct = Math.min(Math.max(+((cfg.payments || {}).depositPercent ?? 10), 1), 100);
   const label = pct < 100 ? `Pagar anticipo (${pct} %)` : 'Pagar en línea';
+  const testMode = !!(cfg.payments || {}).testMode; // muestra el botón aunque el servidor aún no tenga Stripe
+  let ready = false;
 
   const btn = document.createElement('button');
   btn.type = 'button'; btn.id = 'payBtn'; btn.className = 'btn primary'; btn.hidden = true;
@@ -40,6 +42,10 @@
   btn.onclick = async () => {
     const { ls } = quote();
     if (!ls.length) return;
+    if (!ready) {
+      alert('Modo de prueba: el pago todavía no está activado en el servidor.\n\nFalta en Cloudflare (Worker villagar-ai): agregar el secreto STRIPE_SECRET_KEY con tu clave sk_test_… y subir el archivo pay.js. En cuanto esté, este botón abre la página de pago de Stripe.');
+      return;
+    }
     btn.disabled = true;
     const span = btn.querySelector('span'), txt = span.textContent;
     span.textContent = 'Abriendo pago seguro…';
@@ -63,8 +69,9 @@
   };
 
   // ¿El Worker ya tiene los pagos activados? (503 = falta la clave; 405 = Worker sin esta función)
+  if (testMode) btn.hidden = false;
   fetch(api + '/checkout/status?session_id=cs_probe').then((r) => {
-    if (r.status === 404 || r.status === 400) { btn.hidden = false; refresh(); }
+    if (r.status === 404 || r.status === 400) { ready = true; btn.hidden = false; refresh(); }
   }).catch(() => {});
 
   // Regreso desde Stripe
