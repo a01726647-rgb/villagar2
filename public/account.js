@@ -38,7 +38,7 @@
     if (online !== null) return online;
     if (!endpoint()) return (online = false);
     // Respuesta reciente guardada: evita volver a preguntar al servidor en cada visita.
-    try { const c = JSON.parse(localStorage.getItem(ONLINE + '-t') || 'null'); if (c && Date.now() - c.t < 6 * 3600e3 && !token) return (online = c.on); } catch { /* */ }
+    try { const c = JSON.parse(localStorage.getItem(ONLINE + '-t') || 'null'); if (c && c.on && Date.now() - c.t < 6 * 3600e3 && !token) return (online = true); } catch { /* */ }
     try {
       const res = await fetch(endpoint() + '/me');
       online = res.status === 401 || res.status === 200; // 503 = sin activar; 405 = Worker anterior sin cuentas
