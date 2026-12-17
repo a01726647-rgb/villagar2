@@ -841,6 +841,22 @@ $('#planImport').onchange = async (e) => {
   catch { alert('Ese archivo no es un recorrido de Villagar.'); }
 };
 
+/* ---------- guardar en «Mis proyectos» (account.js) ---------- */
+window.VILLAGAR = {
+  hasDesign: () => true,
+  projectName: () => `${S.plan.name} · Recorrido 3D`,
+  async exportProject() {
+    renderer.render(scene, camera);
+    const c = document.createElement('canvas'); c.width = 320; c.height = Math.round(320 * canvas.height / canvas.width);
+    c.getContext('2d').drawImage(canvas, 0, 0, c.width, c.height);
+    return { kind: 'tour', thumb: c.toDataURL('image/jpeg', 0.7), total: catalog ? quoteTotals(quoteLines()).total : 0, tour: JSON.parse(JSON.stringify(S)) };
+  },
+  async importProject(p) {
+    if (p.kind !== 'tour' || !p.tour) { location.href = './#disenar'; alert('Ese proyecto es del Visualizador de fotos: ábrelo desde la página principal en «Mis proyectos».'); return; }
+    S = p.tour; save(); select(null); rebuild(); spawn(); renderPlanTable();
+  },
+};
+
 /* ---------- inicio ---------- */
 resize();
 rebuild();

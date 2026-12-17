@@ -16,7 +16,7 @@
   /* ---------- servidor ---------- */
   async function api(path, opts = {}) {
     const base = endpoint();
-    if (!base) throw new Error('Las cuentas todavía no están activadas.');
+    if (!base) { const err = new Error('OFFLINE'); err.offline = true; throw err; }
     const headers = { ...(opts.body ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: 'Bearer ' + token } : {}) };
     let res;
     try { res = await fetch(base + path, { method: opts.method || 'GET', headers, body: opts.body ? JSON.stringify(opts.body) : undefined }); }
@@ -58,6 +58,40 @@
       localStorage.setItem('villagar-lead', JSON.stringify({ name: lead.name || user.name, phone: lead.phone || user.phone || '' }));
     }
     updateHeader();
+  }
+
+  /* ---------- cuentas en este dispositivo ----------
+   * Mientras el servidor no tenga cuentas activadas, el registro y el inicio de sesión funcionan en este
+   * dispositivo: la contraseña se guarda cifrada (PBKDF2), nunca en texto. */
+  const LUSERS = 'villagar-local-users';
+  const lusers = () => { try { return JSON.parse(localStorage.getItem(LUSERS) || '{}'); } catch { return {}; } };
+  async function hashPass(pass, salt) {
+    const enc = new TextEncoder(), key = await crypto.subtle.importKey('raw', enc.encode(pass), 'PBKDF2', false, ['deriveBits']);
+    const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(salt), iterations: 150000 }, key, 256);
+    return btoa(String.fromCharCode(...new Uint8Array(bits)));
+  }
+  async function localSignup(b) {
+    const email = String(b.email || '').trim().toLowerCase(), name = String(b.name || '').trim().slice(0, 60);
+    if (!name) throw new Error('Escribe tu nombre.');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Escribe un correo válido.');
+    const u = lusers();
+    if (u[email]) throw new Error('Ya hay una cuenta con ese correo. Inicia sesión.');
+    const salt = Math.random().toString(36).slice(2) + Date.now().toString(36);
+    u[email] = { name, phone: String(b.phone || '').slice(0, 16), salt, hash: await hashPass(b.password, salt), created: Date.now() };
+    localStorage.setItem(LUSERS, JSON.stringify(u));
+    return { token: '', user: { name, email, phone: u[email].phone, local: true } };
+  }
+  async function localLogin(b) {
+    const email = String(b.email || '').trim().toLowerCase(), r = lusers()[email];
+    if (!r || (await hashPass(b.password || '', r.salt)) !== r.hash) throw new Error('Correo o contraseña incorrectos.');
+    return { token: '', user: { name: r.name, email, phone: r.phone, local: true } };
+  }
+  /** Primero intenta en el servidor; si aún no tiene cuentas, en este dispositivo. */
+  async function auth(kind, body) {
+    if (await checkOnline()) {
+      try { return await api('/auth/' + kind, { method: 'POST', body }); } catch (e) { if (!e.offline) throw e; }
+    }
+    return kind === 'login' ? localLogin(body) : localSignup(body);
   }
 
   /* ---------- este dispositivo (IndexedDB) ---------- */
@@ -123,6 +157,8 @@
   }
   function view(name) {
     ['login', 'signup', 'account', 'save'].forEach((v) => ($('#acc-' + v).hidden = v !== name));
+    const tabs = $('#accTabs');
+    if (tabs) { tabs.hidden = !(name === 'login' || name === 'signup'); tabs.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.accView === name)); }
     $('#accTitle').textContent = { login: 'Iniciar sesión', signup: 'Crear cuenta', account: 'Mi cuenta', save: 'Guardar proyecto' }[name];
     msg('');
   }
@@ -132,7 +168,7 @@
     const ok = await checkOnline();
     $('#accOffline').hidden = ok;
     if (which === 'save') return showSave();
-    if ((token && user) || !ok) return showAccount();
+    if (user) return showAccount();
     view(which === 'signup' ? 'signup' : 'login');
   }
   function showSave() {
@@ -141,8 +177,8 @@
     const inAccount = !!token && online;
     $('#saveWhere').textContent = inAccount
       ? `Se guardará en tu cuenta (${user.email}). Lo podrás abrir desde cualquier celular o computadora.`
-      : 'Se guardará en este dispositivo.' + (online ? ' Inicia sesión o crea una cuenta para verlo en cualquier celular o computadora.' : '');
-    $('#saveLogin').hidden = inAccount || !online;
+      : user ? `Se guardará en tu cuenta (${user.email}) en este dispositivo.` : 'Se guardará en este dispositivo. Inicia sesión o crea una cuenta para tenerlo en tu cuenta.';
+    $('#saveLogin').hidden = !!user;
     setTimeout(() => $('#saveName').select(), 50);
   }
   const fmtMoney = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN', maximumFractionDigits: 0 });
@@ -155,7 +191,8 @@
     $('.acc-user').hidden = !user;
     $('#accEmail').textContent = user ? user.email : '';
     $('#accLogout').hidden = !user;
-    $('#accLoginCta').hidden = !!user || !online;
+    $('#accLoginCta').hidden = !!user;
+    $('#accOffline').hidden = !(user && user.local);
     await renderProjects();
   }
   async function renderProjects() {
@@ -202,20 +239,19 @@
   function updateHeader() {
     const b = $('#accBtn');
     const known = online !== null ? online : localStorage.getItem(ONLINE) === '1';
-    const t = $('#accBtnText'); if (t) t.textContent = user ? 'Mi cuenta' : known ? 'Iniciar sesión' : 'Mis proyectos';
+    const t = $('#accBtnText'); if (t) t.textContent = user ? 'Mi cuenta' : 'Entrar / Registrarse'; void known;
   }
   async function busy(btn, fn) {
     const t = btn.textContent; btn.disabled = true; btn.textContent = 'Un momento…';
     try { await fn(); }
     catch (e) {
-      if (e.offline) { $('#accOffline').hidden = false; $('#accLoginCta').hidden = true; await showAccount(); }
-      else msg(e.message, 'warn');
+      msg(e.offline ? 'No se pudo conectar. Vuelve a intentar.' : e.message, 'warn');
     } finally { btn.disabled = false; btn.textContent = t; }
   }
   let afterLogin = null; // p. ej. guardar el proyecto después de entrar
   async function loggedIn(d) {
     setSession(d.token, d.user);
-    await uploadLocal().catch(() => {});
+    if (d.token) await uploadLocal().catch(() => {});
     if (afterLogin) { const f = afterLogin; afterLogin = null; return f(); }
     showAccount();
   }
@@ -230,7 +266,7 @@
     $('#acc-login').onsubmit = (e) => {
       e.preventDefault();
       busy(e.submitter || $('#acc-login button[type=submit]'), async () => {
-        const d = await api('/auth/login', { method: 'POST', body: { email: $('#loginEmail').value, password: $('#loginPass').value } });
+        const d = await auth('login', { email: $('#loginEmail').value, password: $('#loginPass').value });
         $('#loginPass').value = '';
         await loggedIn(d);
       });
@@ -241,13 +277,13 @@
       if (pass.length < 8) return msg('La contraseña debe tener al menos 8 caracteres.', 'warn');
       if (!$('#signPrivacy').checked) return msg('Acepta el aviso de privacidad para crear tu cuenta.', 'warn');
       busy(e.submitter || $('#acc-signup button[type=submit]'), async () => {
-        const d = await api('/auth/signup', { method: 'POST', body: { name: $('#signName').value, email: $('#signEmail').value, phone: $('#signPhone').value, password: pass } });
+        const d = await auth('signup', { name: $('#signName').value, email: $('#signEmail').value, phone: $('#signPhone').value, password: pass });
         $('#signPass').value = '';
         await loggedIn(d);
       });
     };
     $('#accLogout').onclick = async () => {
-      try { await api('/auth/logout', { method: 'POST' }); } catch { /* ya expirada */ }
+      if (token) try { await api('/auth/logout', { method: 'POST' }); } catch { /* ya expirada */ }
       setSession('', null); currentId = null; view('login');
     };
     $('#accLoginCta').onclick = () => view('login');

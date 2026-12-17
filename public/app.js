@@ -2149,6 +2149,10 @@ function projectName() {
 }
 /** Vuelve a abrir un proyecto guardado. */
 async function importProject(p) {
+  if (p.kind === 'tour' && p.tour) { // recorrido 3D guardado: se abre en su página
+    try { localStorage.setItem('villagar-3d-v1', JSON.stringify(p.tour)); } catch { /* sin espacio */ }
+    location.href = 'recorrido.html'; return;
+  }
   const d = p.data || {};
   const img = await loadImg(p.photo);
   state.layers = []; state.qty = {}; state.selected = null; state.ai = null; state.versions = []; state.marked = {};

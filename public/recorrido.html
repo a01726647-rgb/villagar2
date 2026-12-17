@@ -6,7 +6,7 @@
 <title>Recorrido 3D · Villagar</title>
 <meta name="description" content="Recorre tu espacio en 3D, en tercera o primera persona, y prueba diferentes versiones de muebles, colores y estilos.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='6' fill='%2314261d'/%3E%3Cpath d='M11 11l9 18 9-18' fill='none' stroke='%23fff' stroke-width='2.4'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="tour/tour.css?v=42">
+<link rel="stylesheet" href="tour/tour.css?v=46">
 <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js" } }</script>
 </head>
 <body data-mode="tercera">
@@ -21,6 +21,8 @@
   <div class="t-actions">
     <button type="button" id="shopBtn" class="btn">Elegir materiales</button>
     <button type="button" id="editBtn" class="btn ghost">Editar muebles</button>
+    <button type="button" id="saveBtn" class="btn ghost" title="Guardar este recorrido con sus versiones y su cotización">Guardar</button>
+    <a href="#cuenta" id="accBtn" class="btn ghost acc-btn"><span id="accBtnText">Entrar / Registrarse</span></a>
     <button type="button" id="shotBtn" class="btn ghost" title="Descargar imagen de esta vista">Foto</button>
     <button type="button" id="presentBtn" class="btn ghost" title="Ocultar los paneles para mostrar a clientes">Presentar</button>
     <button type="button" id="panelToggle" class="btn ghost" aria-label="Mostrar u ocultar panel">☰</button>
@@ -121,7 +123,58 @@
   <div class="g-grid" id="gilsaGrid"></div>
 </dialog>
 
-<script src="config.js?v=42"></script>
-<script type="module" src="tour/main.js?v=42"></script>
+  <!-- CUENTA: iniciar sesión, crear cuenta, mis proyectos -->
+  <dialog class="acc-modal" id="accModal" aria-labelledby="accTitle">
+    <div class="acc-head">
+      <h3 id="accTitle">Iniciar sesión</h3>
+      <button class="acc-x" id="accClose" type="button" aria-label="Cerrar">×</button>
+    </div>
+    <p class="acc-msg" id="accMsg" role="status" hidden></p>
+    <p class="acc-offline small" id="accOffline" hidden>Por ahora tu cuenta y tus proyectos se guardan en este dispositivo. Muy pronto también podrás abrirlos desde cualquier celular o computadora.</p>
+    <div class="acc-tabs" id="accTabs"><button type="button" data-acc-view="login" class="on">Iniciar sesión</button><button type="button" data-acc-view="signup">Crear cuenta</button></div>
+
+    <form id="acc-login" class="acc-form" novalidate>
+      <label>Correo<input id="loginEmail" type="email" autocomplete="email" required></label>
+      <label>Contraseña<input id="loginPass" type="password" autocomplete="current-password" required></label>
+      <button class="btn primary" type="submit">Iniciar sesión</button>
+      <p class="small">¿No tienes cuenta? <a href="#" data-acc-view="signup">Crea una gratis</a></p>
+      <p class="muted small">¿Olvidaste tu contraseña? Escríbenos a servicio al cliente y te ayudamos.</p>
+      <p class="small"><a href="#" data-acc-view="account">Ver proyectos guardados en este dispositivo</a></p>
+    </form>
+
+    <form id="acc-signup" class="acc-form" novalidate hidden>
+      <p class="muted small">Guarda tus diseños y cotizaciones, y ábrelos desde cualquier celular o computadora.</p>
+      <label>Nombre<input id="signName" autocomplete="name" maxlength="60" required></label>
+      <label>Correo<input id="signEmail" type="email" autocomplete="email" maxlength="120" required></label>
+      <label>Teléfono (opcional)<input id="signPhone" type="tel" inputmode="numeric" autocomplete="tel" maxlength="16"></label>
+      <label>Contraseña (mínimo 8 caracteres)<input id="signPass" type="password" autocomplete="new-password" minlength="8" required></label>
+      <label class="acc-check"><input type="checkbox" id="signPrivacy"> <span>Acepto el aviso de privacidad.</span></label>
+      <details class="small muted acc-privacy"><summary>Aviso de privacidad</summary>
+        <p>Villagar usa tu nombre, correo y teléfono solo para guardar tus proyectos y, si tú lo pides, para que un asesor te contacte con tu cotización. Las fotos de los proyectos que guardas se almacenan en tu cuenta hasta que las borres. No vendemos ni compartimos tus datos. Para borrar tu cuenta o tus datos, escríbenos al correo de servicio al cliente.</p>
+      </details>
+      <button class="btn primary" type="submit">Crear cuenta</button>
+      <p class="small">¿Ya tienes cuenta? <a href="#" data-acc-view="login">Inicia sesión</a></p>
+    </form>
+
+    <div id="acc-account" hidden>
+      <div class="acc-user">
+        <div><b id="accHello"></b><br><span class="muted small" id="accEmail"></span></div>
+        <button class="btn ghost small" id="accLogout" type="button">Cerrar sesión</button>
+      </div>
+      <button class="btn small" id="accLoginCta" type="button" hidden>Iniciar sesión para verlos en cualquier dispositivo</button>
+      <h4 id="accProjTitle">Mis proyectos</h4>
+      <div class="acc-projects" id="accProjects"></div>
+    </div>
+
+    <form id="acc-save" class="acc-form" novalidate hidden>
+      <label>Nombre del proyecto<input id="saveName" maxlength="80" required></label>
+      <p class="muted small" id="saveWhere"></p>
+      <button class="btn primary" type="submit">Guardar</button>
+      <button class="btn" id="saveLogin" type="button">Iniciar sesión para guardarlo en mi cuenta</button>
+    </form>
+  </dialog>
+<script src="config.js?v=45"></script>
+<script src="account.js?v=45"></script>
+<script type="module" src="tour/main.js?v=45"></script>
 </body>
 </html>

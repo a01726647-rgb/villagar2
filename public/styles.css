@@ -591,3 +591,7 @@ html.studio-on { overflow: hidden; }
 .pay-banner { position: sticky; top: 0; z-index: 70; display: flex; align-items: center; gap: 1rem; justify-content: center; padding: .8rem 1rem; background: #fff7e6; color: var(--ink); border-bottom: 1px solid #f0dfb8; font-size: 15px; text-align: center; }
 .pay-banner.ok { background: var(--accent-soft); border-color: #cfdcd4; }
 .pay-banner button { border: 0; background: transparent; font-size: 22px; line-height: 1; cursor: pointer; color: var(--muted); }
+.acc-tabs { display: grid; grid-template-columns: 1fr 1fr; border: 1px solid var(--line, #ddd); border-radius: 10px; overflow: hidden; margin: 0 0 1rem; }
+.acc-tabs[hidden] { display: none; }
+.acc-tabs button { border: 0; background: #fff; padding: .65rem; font: inherit; font-weight: 600; cursor: pointer; color: var(--muted); }
+.acc-tabs button.on { background: var(--accent); color: #fff; }
