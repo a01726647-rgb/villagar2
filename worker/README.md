@@ -39,3 +39,13 @@ Tarjeta de prueba: 4242 4242 4242 4242, cualquier fecha futura y CVC.
 **Margen y servicio:** `PRICING` en `src/pay.js` (igual que `pricing` en `public/config.js`): `margin` (% sobre el precio
 de Gilsa), `serviceFixed` (pesos por proyecto) y `servicePercent` (% de materiales + instalación).
 
+
+## Recorrido 3D: leer planos con IA
+
+La página `recorrido.html` funciona sola con el departamento de ejemplo. Para que el cliente suba **su plano y fotos** y la IA arme el modelo:
+
+1. En Cloudflare → Workers → villagar-ai → Edit code, agrega el archivo `plan.js` (copia `worker/src/plan.js`).
+2. Reemplaza `index.js` por la versión nueva (ya importa `handlePlan` y atiende `POST /plano`).
+3. Usa el mismo secreto `OPENAI_API_KEY`. Opcional: variables `PLAN_MODEL` (por defecto `gpt-5.4-mini`) y `PLAN_EFFORT` (`low`).
+
+Costo aproximado: ~US$0.015 por plano (unos 12 segundos).

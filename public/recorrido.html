@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Recorrido 3D · Villagar</title>
+<meta name="description" content="Recorre tu espacio en 3D, en tercera o primera persona, y prueba diferentes versiones de muebles, colores y estilos.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='6' fill='%2314261d'/%3E%3Cpath d='M11 11l9 18 9-18' fill='none' stroke='%23fff' stroke-width='2.4'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="tour/tour.css?v=41">
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js" } }</script>
+</head>
+<body data-mode="tercera">
+<header class="t-top">
+  <a class="t-logo" href="./"><b>VILLAGAR</b><small>Recorrido 3D</small></a>
+  <span class="t-plan" id="planName"></span>
+  <div class="seg" role="group" aria-label="Vista">
+    <button type="button" data-mode="tercera" class="on">Tercera persona</button>
+    <button type="button" data-mode="primera">Primera persona</button>
+    <button type="button" data-mode="aerea">Vista aérea</button>
+  </div>
+  <div class="t-actions">
+    <button type="button" id="editBtn" class="btn">Editar muebles</button>
+    <button type="button" id="shotBtn" class="btn ghost" title="Descargar imagen de esta vista">Foto</button>
+    <button type="button" id="presentBtn" class="btn ghost" title="Ocultar los paneles para mostrar a clientes">Presentar</button>
+    <button type="button" id="panelToggle" class="btn ghost" aria-label="Mostrar u ocultar panel">☰</button>
+  </div>
+</header>
+
+<main class="t-main">
+  <div class="t-stage">
+    <canvas id="scene" aria-label="Vista 3D del espacio"></canvas>
+    <div class="seg walls" role="group" aria-label="Paredes">
+      <span>Paredes</span>
+      <button type="button" data-walls="corte" class="on">Cortadas</button>
+      <button type="button" data-walls="altas">Completas</button>
+      <button type="button" data-walls="bajas">Bajas</button>
+    </div>
+    <p class="hint" id="hint"></p>
+    <div class="ver-bar" id="verBar" aria-label="Versiones"></div>
+    <div class="sel-panel" id="selPanel" hidden></div>
+    <div class="joy" id="joy" aria-hidden="true"><div id="joyKnob"></div></div>
+    <noscript><p class="hint">Necesitas JavaScript para ver el recorrido.</p></noscript>
+  </div>
+
+  <aside class="t-panel">
+    <nav class="tabs">
+      <button type="button" data-tab="versiones" class="on">Versiones</button>
+      <button type="button" data-tab="muebles">Muebles</button>
+      <button type="button" data-tab="cuartos">Pisos y muros</button>
+      <button type="button" data-tab="plano">Tu plano</button>
+    </nav>
+
+    <section class="tab" id="tab-versiones">
+      <h3>Versiones del espacio</h3>
+      <p class="small muted">Cada versión es un acomodo distinto del mismo espacio para mostrar a diferentes clientes.</p>
+      <ul class="ver-list" id="verList"></ul>
+      <div class="box">
+        <label>Estilo <select id="vStyle"></select></label>
+        <label>Paleta de color <select id="vPal"></select></label>
+        <div class="pal-dots" id="palDots"></div>
+        <p class="small muted">Cambiar la paleta recolorea esta versión sin mover nada.</p>
+        <div class="row">
+          <button type="button" class="btn" id="vNew">Nueva versión</button>
+          <button type="button" class="btn ghost" id="vRedo">Rediseñar esta</button>
+        </div>
+        <div class="row">
+          <button type="button" class="btn ghost" id="vDup">Duplicar</button>
+          <button type="button" class="btn ghost" id="vRename">Renombrar</button>
+          <button type="button" class="btn ghost" id="vEmpty">Vaciar</button>
+          <button type="button" class="btn ghost danger" id="vDel">Borrar</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="tab" id="tab-muebles" hidden>
+      <h3>Agregar muebles y arte</h3>
+      <p class="small muted">Toca una pieza y luego el lugar del piso (o la pared, para cuadros y espejos). Con «Editar muebles» puedes mover, girar, recolorear, cambiar o quitar cualquier pieza.</p>
+      <div id="library"></div>
+    </section>
+
+    <section class="tab" id="tab-cuartos" hidden>
+      <h3>Pisos y muros por cuarto</h3>
+      <p class="small muted">Cambian solo en la versión que estás viendo.</p>
+      <ul class="room-list" id="roomList"></ul>
+    </section>
+
+    <section class="tab" id="tab-plano" hidden>
+      <h3>Sube tu plano</h3>
+      <p class="small muted">Sube el plano del espacio (con medidas, de preferencia) y fotos de cada cuarto. La IA arma el modelo 3D y acomoda lo que ve en las fotos como la versión «Así está hoy».</p>
+      <form id="planForm" class="box">
+        <label>Plano <input type="file" id="planFile" accept="image/*" required></label>
+        <label>Fotos del espacio (hasta 6) <input type="file" id="photoFiles" accept="image/*" multiple></label>
+        <button type="submit" class="btn" id="planGo">Crear modelo 3D</button>
+        <p class="small" id="planStatus" role="status"></p>
+      </form>
+      <h4>Medidas de los cuartos (m)</h4>
+      <div id="planTable" class="plan-table"></div>
+      <div class="row"><button type="button" class="btn ghost" id="planApply">Aplicar medidas</button></div>
+      <h4>Archivo</h4>
+      <div class="row">
+        <button type="button" class="btn ghost" id="planExport">Guardar recorrido</button>
+        <label class="btn ghost file">Abrir recorrido <input type="file" id="planImport" accept="application/json,.json"></label>
+        <button type="button" class="btn ghost" id="planDemo">Departamento de ejemplo</button>
+      </div>
+    </section>
+  </aside>
+</main>
+
+<dialog id="gilsaDlg" class="gilsa">
+  <form method="dialog" class="g-head"><b>Pisos del catálogo Gilsa</b><input id="gilsaQ" type="search" placeholder="Buscar: madera, mármol, gris…"><button class="x" aria-label="Cerrar">×</button></form>
+  <div class="g-grid" id="gilsaGrid"></div>
+</dialog>
+
+<script src="config.js?v=41"></script>
+<script type="module" src="tour/main.js?v=41"></script>
+</body>
+</html>
