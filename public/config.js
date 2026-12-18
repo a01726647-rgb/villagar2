@@ -22,7 +22,7 @@ window.VILLAGAR_CONFIG = {
   //   accounts: cuentas en el servidor (con false, las cuentas y proyectos se guardan en el dispositivo del cliente).
   //   payments: pago del anticipo con Stripe (con false, el botón de pago no aparece; la cotización sí).
   //   planReading: leer planos con IA en el Recorrido 3D (con false, se oculta «Crear modelo 3D»; las medidas se pueden escribir).
-  server: { accounts: false, payments: false, planReading: false },
+  server: { accounts: true, payments: false, planReading: true },
 
   // Datos de contacto que aparecen en el pie de página. Los campos vacíos no se muestran.
   company: {

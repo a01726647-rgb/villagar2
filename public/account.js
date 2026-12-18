@@ -10,6 +10,8 @@
   try { user = JSON.parse(localStorage.getItem(USER) || 'null'); } catch { user = null; }
   let online = null; // ¿el servidor tiene cuentas? (se revisa al abrir la ventana)
   const ONLINE = 'villagar-acc-online';
+  // Cloudflare KV tarda hasta un minuto en mostrar lo recién guardado o borrado: se ajusta la lista aquí mismo.
+  const recent = new Map(), gone = new Set();
   let currentId = null; // proyecto abierto (para que "Guardar" actualice en vez de duplicar)
   let currentWhere = null;
 
@@ -90,7 +92,17 @@
   /** Primero intenta en el servidor; si aún no tiene cuentas, en este dispositivo. */
   async function auth(kind, body) {
     if (await checkOnline()) {
-      try { return await api('/auth/' + kind, { method: 'POST', body }); } catch (e) { if (!e.offline) throw e; }
+      try { return await api('/auth/' + kind, { method: 'POST', body }); } catch (e) {
+        if (e.offline) return kind === 'login' ? localLogin(body) : localSignup(body);
+        // Cuenta creada antes en este dispositivo: con la misma contraseña se pasa sola al servidor.
+        const email = String(body.email || '').trim().toLowerCase(), lu = lusers()[email];
+        if (kind === 'login' && lu && (await localLogin(body).then(() => true, () => false))) {
+          const d = await api('/auth/signup', { method: 'POST', body: { name: lu.name, email, phone: lu.phone || '', password: body.password } });
+          const u = lusers(); delete u[email]; localStorage.setItem(LUSERS, JSON.stringify(u));
+          return d;
+        }
+        throw e;
+      }
     }
     return kind === 'login' ? localLogin(body) : localSignup(body);
   }
@@ -127,7 +139,7 @@
     p.name = name || window.VILLAGAR.projectName();
     const inAccount = !!token && (await checkOnline());
     const id = currentId && currentWhere === (inAccount ? 'cuenta' : 'local') ? currentId : newId();
-    if (inAccount) await api('/projects/' + id, { method: 'PUT', body: p });
+    if (inAccount) { const r = await api('/projects/' + id, { method: 'PUT', body: p }); if (r && r.project) { recent.set(r.project.id, r.project); gone.delete(r.project.id); } }
     else await localPut({ ...p, id, updated: Date.now() });
     currentId = id; currentWhere = inAccount ? 'cuenta' : 'local';
     return inAccount;
@@ -169,6 +181,11 @@
     const ok = await checkOnline();
     $('#accOffline').hidden = ok;
     if (which === 'save') return showSave();
+    if (user && user.local && ok) { // las cuentas ya están en línea: se vuelve a entrar para pasarla al servidor
+      const email = user.email; setSession('', null); view('login'); $('#loginEmail').value = email;
+      msg('Ahora tu cuenta se guarda en línea. Inicia sesión una vez más para verla en cualquier dispositivo.');
+      return;
+    }
     if (user) return showAccount();
     view(which === 'signup' ? 'signup' : 'login');
   }
@@ -202,7 +219,7 @@
     let items = [];
     try {
       const [remote, loc] = await Promise.all([
-        token && online ? api('/projects').then((d) => d.projects).catch((e) => { msg(e.message, 'warn'); return []; }) : [],
+        token && online ? api('/projects').then((d) => [...[...recent.values()].filter((r) => !d.projects.some((x) => x.id === r.id)), ...d.projects].filter((x) => !gone.has(x.id))).catch((e) => { msg(e.message, 'warn'); return []; }) : [],
         localList().catch(() => []),
       ]);
       items = [...remote, ...loc];
@@ -229,7 +246,7 @@
       const delB = document.createElement('button'); delB.type = 'button'; delB.className = 'btn ghost small'; delB.textContent = 'Borrar';
       delB.onclick = async () => {
         if (!confirm(`¿Borrar "${it.name}"?`)) return;
-        try { if (it.local) await localDel(it.id); else await api('/projects/' + it.id, { method: 'DELETE' }); if (currentId === it.id) currentId = null; renderProjects(); }
+        try { if (it.local) await localDel(it.id); else { await api('/projects/' + it.id, { method: 'DELETE' }); recent.delete(it.id); gone.add(it.id); } if (currentId === it.id) currentId = null; renderProjects(); }
         catch (e) { msg(e.message, 'warn'); }
       };
       const acts = document.createElement('div'); acts.className = 'acc-actions'; acts.append(openB, delB);
