@@ -6,8 +6,8 @@
 <title>Recorrido 3D · Villagar</title>
 <meta name="description" content="Recorre tu espacio en 3D, en tercera o primera persona, y prueba diferentes versiones de muebles, colores y estilos.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='6' fill='%2314261d'/%3E%3Cpath d='M11 11l9 18 9-18' fill='none' stroke='%23fff' stroke-width='2.4'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="tour/tour.css?v=53">
-<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js" } }</script>
+<link rel="stylesheet" href="tour/tour.css?v=55">
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js", "./tour/furniture.js": "./tour/furniture.js?v=55", "./tour/styles.js": "./tour/styles.js?v=55", "./tour/world.js": "./tour/world.js?v=55" } }</script>
 </head>
 <body data-mode="tercera">
 <header class="t-top">
@@ -173,8 +173,9 @@
       <button class="btn" id="saveLogin" type="button">Iniciar sesión para guardarlo en mi cuenta</button>
     </form>
   </dialog>
-<script src="config.js?v=53"></script>
-<script src="account.js?v=53"></script>
-<script type="module" src="tour/main.js?v=53"></script>
+<script src="config.js?v=55"></script>
+<script src="dialog.js?v=55"></script>
+<script src="account.js?v=55"></script>
+<script type="module" src="tour/main.js?v=55"></script>
 </body>
 </html>

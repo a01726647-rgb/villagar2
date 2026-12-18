@@ -12,7 +12,7 @@ const srv = cfg.server || {};
 // Pagos reales: true = siempre; 'auto' = solo si el Worker ya tiene la clave de Stripe (si no, pago simulado).
 let payLive = srv.payments === true;
 if (srv.payments === 'auto' && cfg.aiEndpoint) fetch(cfg.aiEndpoint.replace(/\/+$/, '') + '/checkout/status')
-  .then((r) => { payLive = r.status === 400; if (payLive && typeof renderQuote === 'function') renderQuote(); }).catch(() => {});
+  .then(async (r) => { payLive = r.status === 400 || (r.ok && !!(await r.json()).ready); if (payLive && typeof renderQuote === 'function') renderQuote(); }).catch(() => {});
 const payOn = () => payLive || (!!(cfg.payments || {}).testMode && (/[?&]prueba=1/.test(location.search) || sessionStorage.getItem('villagar-prueba') === '1'));
 if (/[?&]prueba=1/.test(location.search)) sessionStorage.setItem('villagar-prueba', '1');
 const KEY = 'villagar-3d-v1';
@@ -103,7 +103,13 @@ function refreshItem(it) {
   updateColliders(); if (sel === it.id) select(it.id); save();
 }
 function updateColliders() { colliders = house.colliders.concat(itemColliders(ver().items)); }
-function disposeTree(o, geomOnly) { o.traverse((m) => { if (m.geometry) m.geometry.dispose(); }); }
+function disposeTree(o, geomOnly) {
+  // libera memoria del celular al reconstruir (si no, cada cambio de material la va llenando)
+  o.traverse((m) => {
+    if (m.geometry) m.geometry.dispose();
+    if (!geomOnly && m.material) for (const mt of [].concat(m.material)) { if (mt.map) mt.map.dispose(); mt.dispose(); }
+  });
+}
 
 /* ---------- personaje ---------- */
 const avatar = (() => {
@@ -196,7 +202,8 @@ function pick(ev, objs) {
   const r = canvas.getBoundingClientRect();
   ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(ndc, camera);
-  return ray.intersectObjects(objs, true);
+  // solo lo que se ve: paredes cortadas, techos ocultos y cuadros escondidos no "se roban" el toque
+  return ray.intersectObjects(objs, true).filter((h) => { for (let o = h.object; o; o = o.parent) if (!o.visible) return false; return true; });
 }
 const floorPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 function floorPoint(ev) {
@@ -209,7 +216,17 @@ function floorPoint(ev) {
 let drag = null, sel = null, placing = null;
 let editing = false;
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+// Pellizcar con dos dedos acerca o aleja la cámara (tercera persona)
+const touches = new Map(); let pinch = null;
+canvas.addEventListener('pointerdown', (ev) => { if (ev.pointerType === 'touch') touches.set(ev.pointerId, { x: ev.clientX, y: ev.clientY }); if (touches.size === 2) { const [a, b] = [...touches.values()]; pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), dist: tp.dist }; drag = null; } }, true);
+canvas.addEventListener('pointermove', (ev) => {
+  if (!touches.has(ev.pointerId)) return; touches.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
+  if (pinch && touches.size === 2) { const [a, b] = [...touches.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (mode === 'tercera') { tp.dist = Math.min(16, Math.max(2.2, pinch.dist * pinch.d / Math.max(20, d))); ev.stopImmediatePropagation(); } }
+}, true);
+const endTouch = (ev) => { touches.delete(ev.pointerId); if (touches.size < 2 && pinch) { pinch = null; drag = null; } };
+canvas.addEventListener('pointerup', endTouch, true); canvas.addEventListener('pointercancel', (ev) => { endTouch(ev); drag = null; });
 canvas.addEventListener('pointerdown', (ev) => {
+  if (pinch) return;
   canvas.setPointerCapture(ev.pointerId);
   drag = { x: ev.clientX, y: ev.clientY, button: ev.button, moved: false, yaw: tp.yaw, pitch: tp.pitch, fyaw: fp.yaw, fpitch: fp.pitch, item: null };
   if (placing) return;
@@ -224,7 +241,7 @@ canvas.addEventListener('pointermove', (ev) => {
   if (shopping && !drag && ev.pointerType === 'mouse') setHover(shopTarget(ev));
   if (!drag) return;
   const dx = ev.clientX - drag.x, dy = ev.clientY - drag.y;
-  if (Math.hypot(dx, dy) > 4) drag.moved = true;
+  if (Math.hypot(dx, dy) > (ev.pointerType === 'mouse' ? 4 : 12)) drag.moved = true;
   if (!drag.moved) return;
   if (drag.item) { dragItem(ev, drag.item); return; }
   if (mode === 'tercera' && (drag.button === 2 || drag.button === 0 || ev.pointerType === 'touch')) {
@@ -261,7 +278,7 @@ const joy = { x: 0, y: 0 };
   const base = $('#joy'), knob = $('#joyKnob'); if (!base) return;
   let id = null, cx = 0, cy = 0;
   base.addEventListener('pointerdown', (e) => { id = e.pointerId; base.setPointerCapture(id); const r = base.getBoundingClientRect(); cx = r.left + r.width / 2; cy = r.top + r.height / 2; move(e); });
-  const move = (e) => { if (e.pointerId !== id) return; let dx = e.clientX - cx, dy = e.clientY - cy; const l = Math.hypot(dx, dy), m = 44; if (l > m) { dx *= m / l; dy *= m / l; } knob.style.transform = `translate(${dx}px,${dy}px)`; joy.x = dx / m; joy.y = dy / m; };
+  const move = (e) => { if (e.pointerId !== id) return; let dx = e.clientX - cx, dy = e.clientY - cy; const l = Math.hypot(dx, dy), m = Math.max(28, base.clientWidth / 2 - 6); if (l > m) { dx *= m / l; dy *= m / l; } knob.style.transform = `translate(${dx}px,${dy}px)`; joy.x = dx / m; joy.y = dy / m; };
   base.addEventListener('pointermove', move);
   const end = () => { id = null; joy.x = joy.y = 0; knob.style.transform = ''; };
   base.addEventListener('pointerup', end); base.addEventListener('pointercancel', end);
@@ -275,6 +292,7 @@ function select(id) {
   if (selBox) { scene.remove(selBox); selBox = null; }
   const g = sel && itemObjs.get(sel);
   if (g) { selBox = new THREE.BoxHelper(g, '#f2b134'); scene.add(selBox); }
+  document.body.classList.toggle('has-sel', !!g);
   renderSel();
 }
 function dragItem(ev, id) {
@@ -426,9 +444,13 @@ function resize() {
 addEventListener('resize', resize);
 
 /* ---------- interfaz ---------- */
+let hintTimer = 0;
 function hint(text) {
   const h = $('#hint');
   const touch = matchMedia('(pointer: coarse)').matches;
+  // en celular la ayuda se desvanece sola para no tapar el espacio
+  h.classList.remove('fade'); clearTimeout(hintTimer);
+  if (touch) hintTimer = setTimeout(() => h.classList.add('fade'), 6000);
   if (!text && touch) {
     h.textContent = mode === 'aerea' ? 'Arrastra para girar y pellizca para acercar. Toca el piso para mover a la persona.'
       : mode === 'primera' ? 'Camina con el círculo de la izquierda. Arrastra para mirar alrededor.'
@@ -510,10 +532,10 @@ function toggleEdit(on) {
 }
 
 /* ---------- acciones de versiones ---------- */
-function newVersion(fromCurrent) {
+async function newVersion(fromCurrent) {
   const style = $('#vStyle').value, palette = $('#vPal').value;
   const base = ver();
-  const name = prompt('Nombre de la versión', fromCurrent ? base.name + ' (copia)' : `${STYLES[style].label} · ${PALETTES[palette].label}`);
+  const name = await VD.prompt('Nombre de la versión', fromCurrent ? base.name + ' (copia)' : `${STYLES[style].label} · ${PALETTES[palette].label}`);
   if (!name) return;
   const v = fromCurrent ? JSON.parse(JSON.stringify(base)) : { style, palette, rooms: {}, items: generateLayout(S.plan, style, palette) };
   v.id = 'v' + Math.random().toString(36).slice(2, 8); v.name = name.slice(0, 40);
@@ -522,9 +544,9 @@ function newVersion(fromCurrent) {
 }
 $('#vNew').onclick = () => newVersion(false);
 $('#vDup').onclick = () => newVersion(true);
-$('#vRedo').onclick = () => {
+$('#vRedo').onclick = async () => {
   const v = ver(), style = $('#vStyle').value, palette = $('#vPal').value;
-  if (!confirm(`¿Volver a acomodar todos los muebles de «${v.name}» con estilo ${STYLES[style].label} y paleta ${PALETTES[palette].label}? Se pierden los cambios a mano de esta versión.`)) return;
+  if (!await VD.confirm(`¿Volver a acomodar todos los muebles de «${v.name}» con estilo ${STYLES[style].label} y paleta ${PALETTES[palette].label}? Se pierden los cambios a mano de esta versión.`)) return;
   Object.assign(v, { style, palette, rooms: {}, items: generateLayout(S.plan, style, palette), suggested: false }); if (catalog) suggest(v); save(); select(null); rebuild();
 };
 $('#vPal').onchange = () => { // cambiar solo los colores, sin mover nada
@@ -532,13 +554,13 @@ $('#vPal').onchange = () => { // cambiar solo los colores, sin mover nada
   for (const id in v.rooms) delete v.rooms[id].wall;
   save(); rebuild();
 };
-$('#vRename').onclick = () => { const v = ver(), n = prompt('Nuevo nombre', v.name); if (n) { v.name = n.slice(0, 40); save(); renderVersions(); } };
-$('#vDel').onclick = () => {
-  if (S.versions.length < 2) return alert('Debe quedar al menos una versión.');
-  const v = ver(); if (!confirm(`¿Borrar la versión «${v.name}»?`)) return;
+$('#vRename').onclick = async () => { const v = ver(), n = await VD.prompt('Nuevo nombre', v.name); if (n) { v.name = n.slice(0, 40); save(); renderVersions(); } };
+$('#vDel').onclick = async () => {
+  if (S.versions.length < 2) return VD.alert('Debe quedar al menos una versión.');
+  const v = ver(); if (!await VD.confirm(`¿Borrar la versión «${v.name}»?`)) return;
   S.versions = S.versions.filter((x) => x !== v); S.current = S.versions[0].id; save(); select(null); rebuild();
 };
-$('#vEmpty').onclick = () => { const v = ver(); if (!confirm(`¿Quitar todos los muebles de «${v.name}»?`)) return; v.items = []; save(); select(null); rebuildItems(); renderVersions(); };
+$('#vEmpty').onclick = async () => { const v = ver(); if (!await VD.confirm(`¿Quitar todos los muebles de «${v.name}»?`)) return; v.items = []; save(); select(null); rebuildItems(); renderVersions(); };
 
 $('#editBtn').onclick = () => toggleEdit();
 document.querySelectorAll('button[data-mode]').forEach((b) => (b.onclick = () => setMode(b.dataset.mode)));
@@ -650,6 +672,7 @@ function renderQuote() {
     ? `<span>Remodelación completa</span><b>${money.format(t.total)}</b><small>${o.install && cfg.install ? 'materiales + instalación' : 'solo materiales'} · ${ls.length} conceptos</small><button type="button" data-tab-go="cotizacion">Ver detalle</button>`
     : `<span>Aún no eliges materiales</span><button type="button" id="qSuggest2">Sugerir materiales</button>`;
   bar.querySelector('[data-tab-go]')?.addEventListener('click', () => openTab('cotizacion'));
+  bar.onclick = (e) => { if (!e.target.closest('button') && bar.querySelector('[data-tab-go]')) openTab('cotizacion'); };
   bar.querySelector('#qSuggest2')?.addEventListener('click', () => { suggest(ver()); save(); rebuild(); });
   const rooms = S.plan.rooms.map((r) => [r, ls.filter((l) => l.room === r)]).filter(([, l]) => l.length);
   box.innerHTML = `<label class="chk"><input type="checkbox" id="qInstall" ${o.install ? 'checked' : ''}> Incluir instalación (mano de obra)</label>
@@ -695,7 +718,7 @@ async function payDeposit(ls, t) {
     const j = await r.json().catch(() => ({}));
     if (j.url) { location.href = j.url; return; }
     if ([404, 405, 501, 500].includes(r.status) || !r.ok) throw new Error(/producto|cotizaci/i.test(j.error?.message || '') ? j.error.message : 'Modo de prueba: el pago en línea todavía no está activado en el servidor (falta STRIPE_SECRET_KEY y pay.js en Cloudflare). La cotización sí está lista.');
-  } catch (e) { if (payLive) { btn.textContent = 'No se pudo abrir el pago · usa WhatsApp'; await new Promise((r) => setTimeout(r, 3500)); } else alert(e.message || 'No se pudo abrir el pago.'); }
+  } catch (e) { if (payLive) { btn.textContent = 'No se pudo abrir el pago · usa WhatsApp'; await new Promise((r) => setTimeout(r, 3500)); } else VD.alert(e.message || 'No se pudo abrir el pago.'); }
   btn.disabled = false; btn.textContent = `Pagar anticipo ${money.format(t.deposit)}`;
 }
 
@@ -865,22 +888,22 @@ function renderPlanTable() {
     <td><input data-k="name" value="${esc(r.name)}"></td><td><select data-k="type">${Object.entries(ROOM_LABEL).map(([k, l]) => `<option value="${k}" ${k === r.type ? 'selected' : ''}>${l}</option>`).join('')}</select></td>
     ${['x', 'y', 'w', 'd'].map((k) => `<td><input data-k="${k}" type="number" step="0.05" value="${r[k]}"></td>`).join('')}</tr>`).join('')}</tbody></table>`;
 }
-$('#planApply').onclick = () => {
+$('#planApply').onclick = async () => {
   document.querySelectorAll('#planTable tr[data-r]').forEach((tr) => {
     const r = S.plan.rooms.find((q) => q.id === tr.dataset.r);
     tr.querySelectorAll('[data-k]').forEach((i) => { const k = i.dataset.k; r[k] = ['x', 'y', 'w', 'd'].includes(k) ? Math.max(0, +i.value || 0) : i.value; });
   });
   ensureDoors(S.plan);
-  if (confirm('¿Volver a acomodar los muebles de todas las versiones con las medidas nuevas?')) S.versions.forEach((v) => { if (v.style !== 'original') v.items = generateLayout(S.plan, v.style, v.palette); });
+  if (await VD.confirm('¿Volver a acomodar los muebles de todas las versiones con las medidas nuevas?')) S.versions.forEach((v) => { if (v.style !== 'original') v.items = generateLayout(S.plan, v.style, v.palette); });
   save(); select(null); rebuild(); spawn();
 };
-$('#planDemo').onclick = () => { if (!confirm('¿Cargar el departamento de ejemplo? Se reemplaza el espacio actual con sus versiones.')) return; S = fresh(JSON.parse(JSON.stringify(DEMO))); save(); select(null); rebuild(); spawn(); renderPlanTable(); };
+$('#planDemo').onclick = async () => { if (!await VD.confirm('¿Cargar el departamento de ejemplo? Se reemplaza el espacio actual con sus versiones.')) return; S = fresh(JSON.parse(JSON.stringify(DEMO))); save(); select(null); rebuild(); spawn(); renderPlanTable(); };
 $('#planExport').onclick = () => {
   const a = document.createElement('a'); a.download = 'villagar-recorrido.json'; a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], { type: 'application/json' })); a.click();
 };
 $('#planImport').onchange = async (e) => {
   try { const s = JSON.parse(await e.target.files[0].text()); if (!s.plan || !s.versions) throw 0; S = s; save(); select(null); rebuild(); spawn(); renderPlanTable(); }
-  catch { alert('Ese archivo no es un recorrido de Villagar.'); }
+  catch { VD.alert('Ese archivo no es un recorrido de Villagar.'); }
 };
 
 /* ---------- guardar en «Mis proyectos» (account.js) ---------- */
@@ -894,7 +917,7 @@ window.VILLAGAR = {
     return { kind: 'tour', thumb: c.toDataURL('image/jpeg', 0.7), total: catalog ? quoteTotals(quoteLines()).total : 0, tour: JSON.parse(JSON.stringify(S)) };
   },
   async importProject(p) {
-    if (p.kind !== 'tour' || !p.tour) { location.href = './#disenar'; alert('Ese proyecto es del Visualizador de fotos: ábrelo desde la página principal en «Mis proyectos».'); return; }
+    if (p.kind !== 'tour' || !p.tour) { await VD.alert('Ese proyecto es del Visualizador de fotos: se abrirá en la página principal.'); location.href = './#disenar'; return; }
     S = p.tour; save(); select(null); rebuild(); spawn(); renderPlanTable();
   },
 };
@@ -912,4 +935,4 @@ getCatalog().then(() => {
   for (const v of S.versions) if (!v.suggested) { suggest(v); changed = true; }
   if (changed) { save(); rebuild(); } else renderQuote();
 }).catch(() => { $('#quoteBar').innerHTML = '<span>No se pudo cargar el catálogo de precios.</span>'; });
-window.TOUR = { shopTarget, setHover, quoteLines, quoteTotals, toggleShop, pickSurface, S: () => S, me, setMode, setWalls, select, toggleEdit, ver };
+window.TOUR = { shopTarget, setHover, quoteLines, quoteTotals, toggleShop, pickSurface, S: () => S, me, setMode, setWalls, select, toggleEdit, ver, camera, itemObjs: () => itemObjs, house: () => house, sel: () => sel };

@@ -48,37 +48,48 @@ export function floorTexture(kind, color) {
   map.wrapS = map.wrapT = THREE.RepeatWrapping; map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 4;
   const out = { map, meters }; floorTex.set(key, out); return out;
 }
-const loader = new THREE.TextureLoader();
 const gilsaTex = new Map();
+// Copias de cada textura usadas por la casa actual (cada pared/piso repite la imagen a su tamaño).
+// En three.js cada copia necesita su propio aviso cuando la foto termina de cargar.
+const texCopies = new Map();
+function copyOf(base) { const m = base.clone(); m.needsUpdate = true; (texCopies.get(base) || texCopies.set(base, []).get(base)).push(m); return m; }
 function gilsaTexture(f) {
   if (!gilsaTex.has(f.img)) {
     // La foto del producto trae fondo blanco: se recorta solo la loseta (lo que no es blanco) para que se repita sin huecos.
     const c = document.createElement('canvas'); c.width = c.height = 512;
+    const cx = c.getContext('2d'); cx.fillStyle = '#d8d4cc'; cx.fillRect(0, 0, 512, 512); // color neutro mientras carga
     const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+    const done = () => { t.needsUpdate = true; for (const m of texCopies.get(t) || []) m.needsUpdate = true; };
     const im = new Image();
     im.onload = () => {
       const S = 200, k = document.createElement('canvas'); k.width = k.height = S;
       const kx = k.getContext('2d', { willReadFrequently: true }); kx.drawImage(im, 0, 0, S, S);
       const d = kx.getImageData(0, 0, S, S).data;
       let x0 = S, y0 = S, x1 = 0, y1 = 0;
-      for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const i = (y * S + x) * 4; if (d[i] < 238 || d[i + 1] < 238 || d[i + 2] < 238) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
+      for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) { const i = (y * S + x) * 4; if (d[i] < 236 || d[i + 1] < 236 || d[i + 2] < 236) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
       if (x1 - x0 < 20 || y1 - y0 < 20) { x0 = y0 = 0; x1 = y1 = S; }
-      const sx = im.width / S, sy = im.height / S, w = x1 - x0, h = y1 - y0, mx = w * 0.12, my = h * 0.12;
-      c.getContext('2d').drawImage(im, (x0 + mx) * sx, (y0 + my) * sy, (w - 2 * mx) * sx, (h - 2 * my) * sy, 0, 0, 512, 512);
-      t.needsUpdate = true; for (const fn of t.userData.clones || []) fn.needsUpdate = true;
+      const sx = im.width / S, sy = im.height / S, w = x1 - x0, h = y1 - y0, mx = w * 0.05, my = h * 0.05;
+      // La pieza se estira a un cuadro y luego se repite con su medida real (ancho × largo), así no queda deforme.
+      cx.drawImage(im, (x0 + mx) * sx, (y0 + my) * sy, (w - 2 * mx) * sx, (h - 2 * my) * sy, 0, 0, 512, 512);
+      // junta (boquilla) entre piezas
+      cx.strokeStyle = 'rgba(70,64,56,.35)'; cx.lineWidth = 3; cx.strokeRect(1.5, 1.5, 509, 509);
+      done();
     };
+    im.onerror = done; // si la foto no carga, queda el color neutro (nunca negro)
     im.src = f.img;
-    t.userData.clones = [];
     gilsaTex.set(f.img, t);
   }
-  const tile = (f.tile && f.tile.length ? Math.max(...f.tile.map(Number)) : 60) / 100;
-  return { map: gilsaTex.get(f.img), meters: tile > 0.05 ? tile : 0.6 };
+  // Medida real de la pieza en metros (ancho y largo); si no se conoce, 60 × 60 cm.
+  const tl = (f.tile && f.tile.length ? f.tile.map(Number) : [60, 60]).map((v) => (v > 5 ? v / 100 : 0.6));
+  const mw = tl[0], mh = tl[1] || tl[0];
+  return { map: gilsaTex.get(f.img), mw, mh };
 }
 
 /* ---------- casa ---------- */
 export const LOW = 0.32; // altura de las paredes "cortadas"
 
 export function buildHouse(plan, version) {
+  texCopies.clear(); // la casa anterior se descarta
   const H = plan.height || 2.5;
   const group = new THREE.Group();
   const walls = [], floors = [], ceilings = [], colliders = [];
@@ -91,7 +102,7 @@ export function buildHouse(plan, version) {
     const fin = roomFinish(version, room);
     // Piso
     const tex = fin.floor.gilsa ? gilsaTexture(fin.floor) : floorTexture(fin.floor.mat || 'porcelanico', fin.floor.color || '#dddddd');
-    const map = tex.map.clone(); map.needsUpdate = true; map.repeat.set(room.w / tex.meters, room.d / tex.meters); tex.map.userData.clones?.push(map);
+    const map = copyOf(tex.map); map.repeat.set(room.w / (tex.mw || tex.meters), room.d / (tex.mh || tex.meters));
     const fm = new THREE.Mesh(new THREE.PlaneGeometry(room.w, room.d), new THREE.MeshStandardMaterial({ map, roughness: fin.floor.mat === 'marmol' || fin.floor.mat === 'porcelanico' ? 0.35 : 0.8 }));
     fm.rotation.x = -Math.PI / 2; fm.position.set(room.x + room.w / 2, 0, room.y + room.d / 2); fm.receiveShadow = true;
     fm.userData = { kind: 'floor', room: room.id };
@@ -119,7 +130,7 @@ export function buildHouse(plan, version) {
         const cx = e.x0 + e.dx * tm + e.nx * WALL_T / 2, cz = e.y0 + e.dy * tm + e.ny * WALL_T / 2;
         let pm = mats;
         if (fin.wallTile) { // azulejo de Gilsa en la pared: la textura se repite según el tamaño de la pieza
-          const t = gilsaTexture(fin.wallTile), map = t.map.clone(); map.needsUpdate = true; t.map.userData.clones?.push(map); map.repeat.set(L / t.meters, h / t.meters);
+          const t = gilsaTexture(fin.wallTile), map = copyOf(t.map); map.repeat.set(L / t.mw, h / t.mh);
           const tm2 = new THREE.MeshStandardMaterial({ map, roughness: 0.4 }); pm = [tm2, tm2, capMat, tm2, tm2, tm2];
         }
         const m = new THREE.Mesh(new THREE.BoxGeometry(e.horiz ? L : WALL_T, h, e.horiz ? WALL_T : L), pm);

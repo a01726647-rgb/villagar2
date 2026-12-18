@@ -133,6 +133,8 @@ function citaText(fields) {
 export async function handlePay(request, env, path, cors, origin) {
   const send = (status, body) => new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
   const fail = (status, message) => send(status, { error: { message } });
+  // La página pregunta (sin session_id) si los pagos ya están activos: siempre 200, sin errores en la consola.
+  if (path === '/checkout/status' && request.method === 'GET' && !new URL(request.url).searchParams.get('session_id')) return send(200, { ready: !!env.STRIPE_SECRET_KEY });
   if (!env.STRIPE_SECRET_KEY) return fail(503, 'Los pagos en línea todavía no están activados.');
 
   if (path === '/checkout/status' && request.method === 'GET') {

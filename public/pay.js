@@ -83,7 +83,7 @@
   const sp = (cfg.server || {}).payments;
   if (sp === true) { ready = true; btn.hidden = false; refresh(); }
   else if (sp === 'auto' && cfg.aiEndpoint) fetch(cfg.aiEndpoint.replace(/\/+$/, '') + '/checkout/status') // 400 = ya hay clave de Stripe; 503 = falta
-    .then((r) => { if (r.status === 400) { ready = true; btn.hidden = false; refresh(); } }).catch(() => {});
+    .then(async (r) => { if (r.status === 400 || (r.ok && (await r.json()).ready)) { ready = true; btn.hidden = false; refresh(); } }).catch(() => {});
 
   // Regreso desde Stripe
   const q = new URLSearchParams(location.search);

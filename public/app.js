@@ -2085,7 +2085,7 @@ async function onVideoBtn() {
     setTimeout(() => URL.revokeObjectURL(a.href), 60000);
   } catch (e) {
     console.warn('video', e);
-    alert((e && e.message) || 'No pudimos crear el video.');
+    (window.VD ? VD.alert : alert)((e && e.message) || 'No pudimos crear el video.');
   } finally {
     btn.disabled = !state.finalImage; btn.innerHTML = label;
   }

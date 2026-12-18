@@ -40,13 +40,10 @@
   async function checkOnline() {
     if (online !== null) return online;
     if (!endpoint() || !serverOn()) return (online = false);
-    // Respuesta reciente guardada: evita volver a preguntar al servidor en cada visita.
-    try { const c = JSON.parse(localStorage.getItem(ONLINE + '-t') || 'null'); if (c && c.on && Date.now() - c.t < 6 * 3600e3 && !token) return (online = true); } catch { /* */ }
-    try {
-      const res = await fetch(endpoint() + '/me');
-      online = res.status === 401 || res.status === 200; // 503 = sin activar; 405 = Worker anterior sin cuentas
-    } catch { online = false; }
-    try { localStorage.setItem(ONLINE, online ? '1' : '0'); localStorage.setItem(ONLINE + '-t', JSON.stringify({ on: online, t: Date.now() })); } catch { /* modo privado */ }
+    // config.js ya dice que las cuentas del servidor están activas: no hace falta preguntarle
+    // (esa pregunta sin sesión deja un 401 rojo en la consola). Si la sesión venció, api('/me') la cierra sola.
+    online = true;
+    try { localStorage.setItem(ONLINE, '1'); } catch { /* modo privado */ }
     updateHeader();
     return online;
   }
@@ -245,7 +242,7 @@
       };
       const delB = document.createElement('button'); delB.type = 'button'; delB.className = 'btn ghost small'; delB.textContent = 'Borrar';
       delB.onclick = async () => {
-        if (!confirm(`¿Borrar "${it.name}"?`)) return;
+        if (!await (window.VD ? VD.confirm(`¿Borrar "${it.name}"?`, 'Borrar') : confirm(`¿Borrar "${it.name}"?`))) return;
         try { if (it.local) await localDel(it.id); else { await api('/projects/' + it.id, { method: 'DELETE' }); recent.delete(it.id); gone.add(it.id); } if (currentId === it.id) currentId = null; renderProjects(); }
         catch (e) { msg(e.message, 'warn'); }
       };
@@ -320,7 +317,7 @@
     };
     const sb = $('#saveBtn');
     if (sb) sb.onclick = () => {
-      if (!window.VILLAGAR || !window.VILLAGAR.hasDesign()) return alert('Elige al menos un producto antes de guardar.');
+      if (!window.VILLAGAR || !window.VILLAGAR.hasDesign()) return window.VD ? VD.alert('Elige al menos un producto antes de guardar.') : alert('Elige al menos un producto antes de guardar.');
       openModal('save');
     };
     // Revisa la sesión guardada.
