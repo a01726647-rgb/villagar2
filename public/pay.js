@@ -42,8 +42,15 @@
   btn.onclick = async () => {
     const { ls } = quote();
     if (!ls.length) return;
-    if (!ready) {
-      alert('Modo de prueba: el pago todavía no está activado en el servidor.\n\nFalta en Cloudflare (Worker villagar-ai): agregar el secreto STRIPE_SECRET_KEY con tu clave sk_test_… y subir el archivo pay.js. En cuanto esté, este botón abre la página de pago de Stripe.');
+    if (!ready) { // Modo de prueba: mientras Stripe no esté activo, se abre el pago simulado (no cobra nada)
+      const { t, charge } = quote();
+      sessionStorage.setItem('villagar-sim', JSON.stringify({
+        concept: 'Remodelación Villagar · ' + (roomSpace() === 'bano' ? 'Baño' : 'Espacio'), pct, deposit: Math.round(charge * 100) / 100,
+        total: t.total, materials: t.materials, install: t.install, service: t.service,
+        lines: ls.map((x) => ({ name: niceName(x.p), detail: `${fmtNum(x.units)} ${x.unitText}`, amount: x.subtotal })),
+        back: location.pathname,
+      }));
+      location.href = 'pago-prueba.html';
       return;
     }
     btn.disabled = true;
@@ -99,6 +106,12 @@
   const show = (html, ok) => { bar.className = 'pay-banner' + (ok ? ' ok' : ''); bar.innerHTML = html + '<button type="button" aria-label="Cerrar">×</button>'; bar.querySelector('button').onclick = () => bar.remove(); };
   document.body.prepend(bar);
   if (back === 'cancelado') { show('El pago se canceló. No se hizo ningún cargo.'); return; }
+  if (q.get('simulado')) {
+    let r = null; try { r = JSON.parse(sessionStorage.getItem('villagar-sim-result') || 'null'); } catch { r = null; }
+    const e = (s) => String(s || '').replace(/[<>&"]/g, '');
+    show(`<b>Pago de prueba completado</b> (simulado, no se cobró nada). ${r ? `Anticipo ${fmt.format(r.amount)} de ${fmt.format(r.total)}. Visita: <b>${e(r.cita)}</b>.` : ''}`, true);
+    return;
+  }
   show('Confirmando tu pago…');
   fetch(api + '/checkout/status?session_id=' + encodeURIComponent(q.get('session_id') || ''))
     .then((r) => r.json())

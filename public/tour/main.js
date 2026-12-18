@@ -678,10 +678,33 @@ async function payDeposit(ls, t) {
     const r = await fetch(api + '/checkout', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items: [...merged.values()].slice(0, 30), waste: opts().waste, install: opts().install, space: 'Casa completa (recorrido 3D)', dims: `${S.plan.name} · ${ver().name}` }) });
     const j = await r.json().catch(() => ({}));
     if (j.url) { location.href = j.url; return; }
-    if ([404, 405, 501, 500].includes(r.status) || !r.ok) throw new Error(/producto|cotizaci/i.test(j.error?.message || '') ? j.error.message : 'Modo de prueba: el pago en línea todavía no está activado en el servidor (falta STRIPE_SECRET_KEY y pay.js en Cloudflare). La cotización sí está lista.');
-  } catch (e) { alert(e.message || 'No se pudo abrir el pago.'); }
+    if (/producto|cotizaci/i.test(j.error?.message || '')) throw new Error(j.error.message);
+    return simulatePay(ls, t); // Stripe aún no está activo en el servidor: pago simulado (no cobra nada)
+  } catch (e) { if (e.message === 'Failed to fetch') return simulatePay(ls, t); alert(e.message || 'No se pudo abrir el pago.'); }
   btn.disabled = false; btn.textContent = `Pagar anticipo ${money.format(t.deposit)}`;
 }
+
+function simulatePay(ls, t) {
+  sessionStorage.setItem('villagar-sim', JSON.stringify({
+    concept: `Remodelación Villagar · ${S.plan.name} (${ver().name})`, pct: t.pct, deposit: t.deposit, total: t.total, materials: t.materials, install: t.install, service: t.service,
+    lines: ls.map((x) => ({ name: `${x.room.name} · ${x.what}: ${x.p.name.slice(0, 50)}`, detail: x.kind === 'objeto' ? '1 pieza' : `${num(x.units)} ${x.unitText}`, amount: x.subtotal })),
+    back: location.pathname,
+  }));
+  location.href = 'pago-prueba.html';
+}
+/** Regreso del pago (simulado o de Stripe). */
+(function payReturn() {
+  const q = new URLSearchParams(location.search), st = q.get('pago');
+  if (!st) return;
+  history.replaceState(null, '', location.pathname);
+  let r = null; try { r = JSON.parse(sessionStorage.getItem('villagar-sim-result') || 'null'); } catch { r = null; }
+  const bar = document.createElement('div'); bar.className = 'pay-banner' + (st === 'ok' ? ' ok' : '');
+  bar.innerHTML = (st === 'cancelado' ? 'El pago se canceló. No se hizo ningún cargo.'
+    : q.get('simulado') ? `<b>Pago de prueba completado</b> (simulado, no se cobró nada).${r ? ` Anticipo ${money.format(r.amount)} de ${money.format(r.total)}. Visita: <b>${esc(r.cita)}</b>.` : ''}`
+    : '<b>¡Pago recibido!</b> Te enviamos el recibo por correo y un asesor te confirmará la cita.') + '<button type="button" aria-label="Cerrar">×</button>';
+  bar.querySelector('button').onclick = () => bar.remove();
+  document.querySelector('.t-stage').appendChild(bar);
+})();
 
 /* Selector de productos de Gilsa */
 let pickerOnPick = null, pickerCats = [], pickerCat = '';

@@ -149,3 +149,6 @@ input[type=color] { width: 34px; height: 26px; padding: 0; border: 1px solid #d3
 .acc-modal [hidden] { display: none !important; }
 .acc-modal a { color: var(--accent); }
 .acc-modal { font-size: 15px; }
+.pay-banner { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); z-index: 5; width: min(560px, calc(100% - 20px)); background: #fdf1e7; color: #8a4410; padding: 10px 36px 10px 14px; border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,.15); font-size: .88rem; }
+.pay-banner.ok { background: #e8f4ea; color: #1d5b2c; }
+.pay-banner button { position: absolute; right: 8px; top: 6px; border: 0; background: none; font-size: 1.3rem; cursor: pointer; color: inherit; }

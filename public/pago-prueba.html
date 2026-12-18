@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Pago simulado (modo de prueba) · Villagar</title>
+<link rel="stylesheet" href="styles.css?v=46">
+<style>
+  body { background: #f3f3ef; }
+  .sim { max-width: 980px; margin: 0 auto; padding: 24px 16px 60px; display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+  .sim-flag { grid-column: 1 / -1; background: #fff4d6; border: 1px solid #e8cf86; color: #6b4e00; padding: 12px 16px; border-radius: 10px; font-weight: 600; }
+  .sim-card { background: #fff; border-radius: 14px; padding: 22px; box-shadow: 0 8px 30px rgba(0,0,0,.06); }
+  .sim-card h2 { font-size: 1.5rem; margin: 0 0 .4rem; }
+  .sim-amt { font: 600 2.2rem/1.1 var(--sans); color: var(--accent); margin: .2rem 0 1rem; }
+  .sim-lines { list-style: none; padding: 0; margin: 0; font-size: .88rem; }
+  .sim-lines li { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; border-bottom: 1px solid #eee; }
+  .sim-lines small { display: block; color: var(--muted); }
+  .sim-tot { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; margin-top: 12px; font-size: .92rem; }
+  .sim-tot dd { margin: 0; text-align: right; font-weight: 600; }
+  .sim form { display: grid; gap: 12px; }
+  .sim label { display: grid; gap: 4px; font-size: .88rem; font-weight: 600; }
+  .sim input, .sim select { font: inherit; font-weight: 400; padding: .65rem .75rem; border: 1px solid #d9d9d3; border-radius: 9px; background: #fff; }
+  .sim .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .sim button.btn { padding: .9rem; font-size: 1rem; }
+  .sim .cancel { text-align: center; font-size: .88rem; }
+  @media (max-width: 760px) { .sim { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main class="sim">
+  <p class="sim-flag">⚠️ Pago simulado — modo de prueba. Aquí no se cobra nada ni se piden datos de tarjeta. Sirve para probar el flujo mientras el pago real con Stripe se activa.</p>
+  <section class="sim-card">
+    <p class="muted small" id="simConcept">Villagar</p>
+    <h2 id="simTitle">Anticipo</h2>
+    <p class="sim-amt" id="simAmt">$0.00</p>
+    <ul class="sim-lines" id="simLines"></ul>
+    <dl class="sim-tot" id="simTot"></dl>
+  </section>
+  <section class="sim-card">
+    <h2>Tus datos y tu visita</h2>
+    <form id="simForm">
+      <label>Nombre<input id="sName" autocomplete="name" required maxlength="60"></label>
+      <label>Correo<input id="sEmail" type="email" autocomplete="email" required maxlength="120"></label>
+      <label>Teléfono<input id="sPhone" type="tel" autocomplete="tel" maxlength="16"></label>
+      <div class="row2">
+        <label>Fecha para tu visita<select id="sDate" required></select></label>
+        <label>Horario<select id="sTime"><option>Mañana (9:00 a 13:00)</option><option>Tarde (13:00 a 18:00)</option></select></label>
+      </div>
+      <button class="btn primary" type="submit" id="sPay">Simular pago</button>
+      <p class="cancel"><a href="#" id="sCancel">Cancelar y volver</a></p>
+    </form>
+  </section>
+</main>
+<script>
+(function () {
+  const $ = (s) => document.querySelector(s);
+  const money = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
+  const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let d = null;
+  try { d = JSON.parse(sessionStorage.getItem('villagar-sim') || 'null'); } catch { d = null; }
+  if (!d) { document.querySelector('.sim').innerHTML = '<p class="sim-flag">No hay ninguna cotización para pagar. Vuelve a <a href="./">Villagar</a>.</p>'; return; }
+  const back = (q) => { const u = d.back || './'; location.href = u + (u.includes('?') ? '&' : '?') + q; };
+  $('#simConcept').textContent = d.concept || 'Remodelación Villagar';
+  $('#simTitle').textContent = d.pct < 100 ? `Anticipo del ${d.pct} %` : 'Pago total';
+  $('#simAmt').textContent = money.format(d.deposit);
+  $('#simLines').innerHTML = (d.lines || []).map((l) => `<li><span>${esc(l.name)}<small>${esc(l.detail || '')}</small></span><b>${money.format(l.amount)}</b></li>`).join('');
+  $('#simTot').innerHTML = `<dt>Materiales</dt><dd>${money.format(d.materials || 0)}</dd>` + (d.install ? `<dt>Instalación aprox.</dt><dd>${money.format(d.install)}</dd>` : '') +
+    (d.service ? `<dt>Servicio</dt><dd>${money.format(d.service)}</dd>` : '') + `<dt><b>Total</b></dt><dd>${money.format(d.total)}</dd><dt>Pagas hoy</dt><dd>${money.format(d.deposit)}</dd>`;
+  $('#sPay').textContent = `Simular pago de ${money.format(d.deposit)}`;
+  // Datos de la cuenta, si hay sesión
+  try { const u = JSON.parse(localStorage.getItem('villagar-user') || 'null'); if (u) { $('#sName').value = u.name || ''; $('#sEmail').value = u.email || ''; $('#sPhone').value = u.phone || ''; } } catch {}
+  // Mismas fechas que la cita en Stripe: lunes a sábado, desde 2 días después, sin días festivos
+  const TZ = 'America/Monterrey', f = new Intl.DateTimeFormat('es-MX', { timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long' });
+  const ymd = new Intl.DateTimeFormat('en-CA', { timeZone: TZ, year: 'numeric', month: '2-digit', day: '2-digit' });
+  const opts = [];
+  for (let i = 2; opts.length < 12 && i < 30; i++) {
+    const t = new Date(Date.now() + i * 86400e3);
+    if (new Intl.DateTimeFormat('en-US', { timeZone: TZ, weekday: 'short' }).format(t) === 'Sun') continue;
+    if (/-(01-01|05-01|09-16|12-25)$/.test(ymd.format(t))) continue;
+    opts.push(f.format(t));
+  }
+  $('#sDate').innerHTML = opts.map((o) => `<option>${o}</option>`).join('');
+  $('#sCancel').onclick = (e) => { e.preventDefault(); back('pago=cancelado'); };
+  $('#simForm').onsubmit = (e) => {
+    e.preventDefault();
+    const r = { amount: d.deposit, total: d.total, cita: `${$('#sDate').value}, ${$('#sTime').value.toLowerCase()}`, name: $('#sName').value.trim(), email: $('#sEmail').value.trim(), phone: $('#sPhone').value.trim(), at: Date.now(), concept: d.concept };
+    sessionStorage.setItem('villagar-sim-result', JSON.stringify(r));
+    try { const h = JSON.parse(localStorage.getItem('villagar-sim-pagos') || '[]'); h.unshift(r); localStorage.setItem('villagar-sim-pagos', JSON.stringify(h.slice(0, 20))); } catch {}
+    $('#sPay').disabled = true; $('#sPay').textContent = 'Procesando…';
+    setTimeout(() => back('pago=ok&simulado=1'), 700);
+  };
+})();
+</script>
+</body>
+</html>
