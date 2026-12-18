@@ -16,6 +16,7 @@ const state = {
   space: null,          // 'bano' | 'otros' (lo propone la detección de la foto; el cliente lo puede cambiar)
   roomType: null,       // en "Otros espacios": oficina | sala | comedor | recamara | cocina | exterior | otro
   dims: { l: 3, w: 2.5, h: 2.4 },
+  light: null,           // iluminación de techo elegida (ver AI.LIGHTS); null = la recomendada si cambia el techo
   catalog: null,
   cat: null,            // categoría activa
   layers: [],           // capas en la foto
@@ -787,12 +788,14 @@ function render(opts = {}) {
     const img = ai && ai.status === 'ok' && ai.key === aiKey() && ai.img;
     if (img && !opts.original && !opts.montage) {
       ctx.drawImage(img, 0, 0, W, H);
+      if (!opts.clean) stageBA(true);
       if (!opts.clean) { updateMini(); if (!opts.noBA) updateBeforeAfter(); }
       return;
     }
     if (opts.original) { ctx.drawImage(state.photo, 0, 0, W, H); return; }
   }
   ctx.drawImage(state.photo, 0, 0, W, H);
+  if (!opts.clean) stageBA(false);
   const m = state.marking;
   for (const l of state.layers) {
     if (m && m.layer === l) continue; // se dibuja cuando termine de marcar
@@ -1377,6 +1380,13 @@ function renderSummary() {
     inp.onchange = () => { state.qty[x.l.id] = Math.max(0, parseFloat(inp.value) || 0); renderSummaryTableOnly(); };
     tbody.appendChild(tr);
   });
+  if (ls.length && lightText()) {
+    const tr = document.createElement('tr');
+    tr.className = 'install-row';
+    tr.innerHTML = '<td colspan="3"><b></b><br><small class="muted">No es producto Gilsa: tu asesor te da opciones y precio.</small></td><td><small class="muted">Por cotizar</small></td>';
+    tr.querySelector('b').textContent = 'Iluminación: ' + AI.LIGHTS[curLight()].name;
+    tbody.appendChild(tr);
+  }
   const t = totals(ls);
   if (t.install > 0) {
     const tr = document.createElement('tr');
@@ -1421,7 +1431,7 @@ function updateWhatsApp(ls, t, spaceName) {
       (t.service > 0 ? `\n${serviceLabel()}: ${fmt.format(t.service)}` : '') +
       `\nTotal estimado: ${fmt.format(t.total)} (con IVA, sin envío${t.install > 0 ? '' : ' ni instalación'})`
     : `Total estimado: ${fmt.format(t.total)} (con IVA, sin instalación ni envío)`;
-  state.waBody = `${spaceName} de ${fmtNum(l)} × ${fmtNum(w)} m, altura ${fmtNum(h)} m\n\n${items.join('\n')}\n\n${totalsTxt}`;
+  state.waBody = `${spaceName} de ${fmtNum(l)} × ${fmtNum(w)} m, altura ${fmtNum(h)} m\n\n${items.join('\n')}${lightText() ? '\n' + lightText() : ''}\n\n${totalsTxt}`;
 }
 function openLeadForm() {
   const f = $('#leadForm');
@@ -1469,7 +1479,7 @@ function aiItems() {
 }
 
 function aiKey() {
-  return state.photoId + '|' + aiItems().map((i) => i.where + ':' + i.product.id).join(',') + '|' + state.space;
+  return state.photoId + '|' + aiItems().map((i) => i.where + ':' + i.product.id).join(',') + '|' + state.space + '|' + curLight();
 }
 
 /** Explica el error de la IA con palabras de cliente. */
@@ -1500,7 +1510,7 @@ function startAI() {
   const job = { key, status: 'busy', url: '', error: '', img: null,
     layers: state.layers.map((l) => ({ ...l })), qty: { ...state.qty } };
   state.ai = job; state.view = 'ai';
-  AI.generate({ photo: state.photo, items, space: roomSpace(), dims: state.dims, loadImage })
+  AI.generate({ photo: state.photo, items, space: roomSpace(), dims: state.dims, light: curLight(), loadImage })
     .then((url) => new Promise((res, rej) => { const im = new Image(); im.onload = () => res([url, im]); im.onerror = rej; im.src = url; }))
     .then(([url, im]) => { job.status = 'ok'; job.url = url; job.img = im; aiCache.set(key, job); addVersion(job); })
     .catch((e) => {
@@ -1602,6 +1612,7 @@ function photoURL() {
 function setBA(i, after) {
   const wrap = $('#baWrap' + i);
   if (!wrap) return;
+  if (i === '' && !$('#cwBA').hidden) after = ''; // ya se compara sobre la foto principal
   wrap.hidden = !after;
   if (!after) return;
   const box = $('#baCompare' + i);
@@ -1609,6 +1620,66 @@ function setBA(i, after) {
   $('#baBefore' + i).src = photoURL();
   if ($('#baAfter' + i).src !== after) $('#baAfter' + i).src = after;
 }
+/** Paso 2: cuando la foto con IA está lista, el antes y después va directo sobre la foto principal. */
+function stageBA(on) {
+  const box = $('#cwBA');
+  if (!box) return;
+  on = on && document.body.dataset.step === '2' && !state.marking;
+  box.hidden = !on;
+  if (!on) return;
+  box.style.left = canvas.offsetLeft + 'px'; box.style.top = canvas.offsetTop + 'px';
+  box.style.width = canvas.offsetWidth + 'px'; box.style.height = canvas.offsetHeight + 'px';
+  const src = photoURL();
+  if ($('#cwBefore').getAttribute('src') !== src) $('#cwBefore').src = src;
+  setBA('', '');
+}
+addEventListener('resize', () => { if (!$('#cwBA').hidden) stageBA(true); });
+
+/* ---------- iluminación: la lámpara actual casi nunca combina con un techo nuevo ---------- */
+const LIGHT_ICONS = {
+  keep: '<path d="M17 6h0M12 4v4M7 12a5 5 0 0 0 10 0Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M10 20h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
+  quitar: '<path d="M5 8h14" stroke="currentColor" stroke-width="1.6"/><path d="M9 13l6 6M15 13l-6 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>',
+  empotrados: '<path d="M3 6h18" stroke="currentColor" stroke-width="1.6"/><g fill="currentColor"><rect x="5" y="6" width="3" height="1.6" rx=".8"/><rect x="10.5" y="6" width="3" height="1.6" rx=".8"/><rect x="16" y="6" width="3" height="1.6" rx=".8"/></g><path d="M6.5 9l-1.5 9M6.5 9l1.5 9M12 9l-1.5 9M12 9l1.5 9M17.5 9l-1.5 9M17.5 9l1.5 9" stroke="currentColor" stroke-width=".7" opacity=".45"/>',
+  lineal: '<path d="M3 4h18M7 4v8M17 4v8" stroke="currentColor" stroke-width="1.3"/><rect x="4" y="12" width="16" height="2.2" rx="1.1" fill="currentColor"/><path d="M6 16l-1 4M12 16v4M18 16l1 4" stroke="currentColor" stroke-width=".8" opacity=".45"/>',
+  riel: '<path d="M3 5h18" stroke="currentColor" stroke-width="2.2"/><g fill="currentColor"><rect x="5" y="7" width="3" height="5" rx="1.2" transform="rotate(-15 6.5 7)"/><rect x="11" y="7" width="3" height="5" rx="1.2"/><rect x="16.5" y="7" width="3" height="5" rx="1.2" transform="rotate(15 18 7)"/></g>',
+  colgante: '<path d="M3 4h18M12 4v6" stroke="currentColor" stroke-width="1.3"/><path d="M6 16a6 6 0 0 1 12 0Z" fill="currentColor"/><path d="M10 18h4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>',
+  indirecta: '<path d="M3 5h18M5 5v3h14V5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M5 9c2 3 12 3 14 0" fill="none" stroke="currentColor" stroke-width="1" opacity=".5"/><path d="M5 12v8M19 12v8" stroke="currentColor" stroke-width="1" opacity=".35"/>',
+};
+function recLight() { return (window.AI && AI.REC_LIGHT && AI.REC_LIGHT[roomSpace()]) || 'empotrados'; }
+const ceilingChanges = () => state.layers.some((l) => l.type === 'superficie' && l.kind === 'muro') && roomSpace() !== 'cocina';
+/** Luz que se usa: la que eligió el cliente o, si el techo cambia, la recomendada. */
+function curLight() {
+  if (state.light) return state.light;
+  return window.AI && AI.LIGHTS && ceilingChanges() && roomSpace() !== 'exterior' ? recLight() : 'keep';
+}
+function renderLights() {
+  const box = $('#lights');
+  if (!box) return;
+  const show = !!(window.AI && AI.LIGHTS) && aiMode() && document.body.dataset.step === '2' && aiItems().length > 0 && roomSpace() !== 'exterior';
+  box.hidden = !show;
+  if (!show) return;
+  const rec = recLight(), ceiling = ceilingChanges(), cur = curLight();
+  $('#lightsNote').textContent = ceiling
+    ? `Tu techo cambia de acabado y la lámpara actual puede no combinar, por eso te mostramos ${AI.LIGHTS[rec].name.toLowerCase()}. Puedes elegir otra o dejar la actual.`
+    : 'Elige cómo quieres la luz del techo. La IA la integra a tu espacio.';
+  const list = $('#lightsList');
+  list.innerHTML = '';
+  for (const [k, L] of Object.entries(AI.LIGHTS)) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'light-opt' + (cur === k ? ' on' : '');
+    b.setAttribute('role', 'radio'); b.setAttribute('aria-checked', String(cur === k));
+    b.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${LIGHT_ICONS[k] || ''}</svg><span><b></b><small></small></span>${k === rec ? '<em class="rec">Recomendado</em>' : ''}`;
+    b.querySelector('b').textContent = L.name; b.querySelector('small').textContent = L.desc;
+    b.onclick = () => { if (cur === k && state.light) return; state.light = k; renderLights(); scheduleAI(); };
+    list.appendChild(b);
+  }
+}
+/** Texto de iluminación para la cotización (no es producto Gilsa: se cotiza aparte). */
+function lightText() {
+  const k = curLight(), L = window.AI && AI.LIGHTS && AI.LIGHTS[k];
+  return L && k !== 'keep' ? `Iluminación: ${L.name} (se cotiza con tu asesor)` : '';
+}
+
 let baTimer = 0;
 /** Paso 2: se actualiza un momento después del último cambio (no en cada cuadro mientras se arrastra). */
 function updateBeforeAfter() {
@@ -1678,6 +1749,7 @@ function updateAIStage() {
   else if (cur && ai.status === 'error') setHint('Te mostramos la vista rápida (sin IA). ' + ai.error);
   $('#aiRetry').hidden = !(cur && ai.status === 'error');
   renderVersions();
+  renderLights();
   render();
 }
 
@@ -1719,7 +1791,7 @@ function go(step) {
   }
   else if (state.marking) finishWithSuggested(); // si se va sin marcar, usamos el área aproximada en vez de perder el producto
   if (step === 3) renderSummary();
-  if (step !== 2) setBA('', '');
+  if (step !== 2) { setBA('', ''); stageBA(false); renderLights(); }
   updateMini();
 }
 
@@ -2133,7 +2205,7 @@ async function exportProject() {
     photo, result, thumb,
     total: totals(lines()).total,
     data: {
-      v: 1, space: state.space, roomType: state.roomType, dims: { ...state.dims }, aiOk,
+      v: 1, space: state.space, roomType: state.roomType, dims: { ...state.dims }, light: state.light, aiOk,
       layers: state.layers.map((l) => ({
         type: l.type, kind: l.kind, product: l.product.id,
         x: l.x, y: l.y, w: l.w, quad: l.quad, manual: l.type === 'superficie' && !l.regions,
@@ -2163,6 +2235,7 @@ async function importProject(p) {
     state.spaceByUser = true;
   }
   if (d.roomType) { state.roomType = d.roomType; state.roomByUser = true; $('#roomType').value = d.roomType; }
+  state.light = d.light || null;
   if (d.dims) { $('#dimL').value = d.dims.l; $('#dimW').value = d.dims.w; $('#dimH').value = d.dims.h; state.dimsByUser = true; readDims(); }
   if (state.segP) await state.segP.catch(() => null);
   if (d.dims) { $('#dimL').value = d.dims.l; $('#dimW').value = d.dims.w; $('#dimH').value = d.dims.h; readDims(); }

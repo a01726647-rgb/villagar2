@@ -595,3 +595,22 @@ html.studio-on { overflow: hidden; }
 .acc-tabs[hidden] { display: none; }
 .acc-tabs button { border: 0; background: #fff; padding: .65rem; font: inherit; font-weight: 600; cursor: pointer; color: var(--muted); }
 .acc-tabs button.on { background: var(--accent); color: #fff; }
+
+/* Antes y después sobre la foto principal (cuando la foto con IA está lista) */
+.compare.cw-ba { position: absolute; aspect-ratio: auto; background: transparent; box-shadow: none; border-radius: var(--radius); }
+.compare.cw-ba .compare-before img { object-fit: fill; }
+.compare.cw-ba[hidden] { display: none; }
+
+/* Iluminación recomendada */
+.lights { margin: 1rem 0 .2rem; }
+.lights-head h4 { margin: 0; }
+.lights-head p { margin: .2rem 0 .6rem; }
+.lights-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: .5rem; }
+.light-opt { position: relative; display: flex; gap: .6rem; align-items: flex-start; text-align: left; padding: .65rem .7rem; border: 1px solid var(--line, #dcdcd6); border-radius: var(--radius); background: #fff; cursor: pointer; font: inherit; color: inherit; transition: border-color .15s, box-shadow .15s; }
+.light-opt:hover { border-color: var(--accent); }
+.light-opt.on { border-color: var(--accent-deep, #1f3d2e); box-shadow: 0 0 0 2px var(--accent-deep, #1f3d2e) inset; }
+.light-opt svg { flex: none; width: 34px; height: 34px; color: var(--accent-deep, #1f3d2e); }
+.light-opt b { display: block; font-size: .88rem; line-height: 1.2; }
+.light-opt small { display: block; margin-top: .15rem; font-size: .76rem; color: var(--muted); line-height: 1.3; }
+.light-opt .rec { position: absolute; top: -.55rem; right: .5rem; padding: .05rem .45rem; border-radius: 999px; background: var(--accent, #2d5b45); color: #fff; font-size: .68rem; font-weight: 600; letter-spacing: .02em; }
+@media print { .lights { display: none !important; } }

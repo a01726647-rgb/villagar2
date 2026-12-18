@@ -44,8 +44,34 @@
     complementos: 'Instálalo donde corresponde (brazo de regadera, contra del lavabo, etc.). Si es una pieza oculta, no cambies nada más.',
   };
 
-  /** items: [{ product, where: 'piso'|'muro'|'objeto', img }] */
-  function buildPrompt(items, space, dims) {
+  // Iluminación de techo: la lámpara existente casi nunca combina con un techo nuevo.
+  // temp: casas cálida (3000 K); oficinas neutra (4000 K).
+  const LIGHTS = {
+    keep: { name: 'Dejar la actual', desc: 'Tus lámparas se quedan como están.' },
+    quitar: { name: 'Quitar la lámpara', desc: 'Se retira y el techo queda limpio.',
+      prompt: 'Retira por completo la lámpara o plafón de techo existente y su base; ese tramo del techo queda continuo con el mismo acabado que el resto, sin huecos ni marcas. La luz general del cuarto se mantiene.' },
+    empotrados: { name: 'Spots LED empotrados', desc: 'Discretos, al ras del techo. Luz pareja.',
+      prompt: 'Retira la lámpara o plafón de techo existente y en su lugar instala spots LED empotrados redondos y pequeños (8–9 cm de diámetro, marco delgado blanco o negro mate según el techo), al ras del techo, en una retícula alineada y simétrica con el cuarto (4 a 6 piezas según el tamaño), separados entre sí 1–1.2 m. Cada spot se ve como una luz suave {temp} sobre el piso y las paredes, sin sobreexponer.' },
+    lineal: { name: 'Lámpara lineal suspendida', desc: 'Elegante sobre mesas y escritorios.',
+      prompt: 'Retira la lámpara o plafón de techo existente y en su lugar instala una lámpara lineal LED suspendida, delgada (perfil de aluminio negro mate de 4–5 cm, 1.2–1.5 m de largo), colgada con dos cables finos, centrada y alineada con el eje largo de la mesa principal (o del cuarto si no hay mesa), a unos 75 cm sobre la mesa. Da luz {temp} hacia abajo, uniforme sobre la mesa, y un poco de luz suave hacia el techo.' },
+    riel: { name: 'Riel magnético con spots', desc: 'Moderno y dirigible.',
+      prompt: 'Retira la lámpara o plafón de techo existente y en su lugar instala un riel magnético delgado negro mate empotrado al ras del techo, recto y paralelo a la pared más larga, con 4–5 spots cilíndricos pequeños dirigidos hacia las paredes y la zona principal. Luz {temp} con círculos suaves de luz en las paredes.' },
+    colgante: { name: 'Lámpara colgante de diseño', desc: 'Una pieza protagonista, cálida.',
+      prompt: 'Retira la lámpara o plafón de techo existente y en su lugar instala una lámpara colgante de diseño, sencilla y elegante (pantalla de metal mate o vidrio opalino, 40–50 cm de diámetro, en un tono que combine con los acabados nuevos), centrada sobre la mesa o zona principal, colgada a la altura correcta. Luz {temp} que ilumina la mesa y se difunde suavemente.' },
+    indirecta: { name: 'Luz indirecta perimetral', desc: 'Ambiente de hotel, muy acogedor.',
+      prompt: 'Retira la lámpara o plafón de techo existente; en su lugar el techo queda limpio con 2–4 spots LED pequeños empotrados, y agrega una tira LED oculta en una ceja o foso de tablaroca a lo largo del perímetro del techo, que baña las paredes con un degradado suave de luz {temp}. Todo bien integrado y simétrico.' },
+  };
+  const REC_LIGHT = { oficina: 'lineal', bano: 'empotrados', cocina: 'empotrados', comedor: 'colgante', sala: 'indirecta', recamara: 'indirecta', otros: 'empotrados', otro: 'empotrados', exterior: 'keep' };
+  function lightPrompt(light, space) {
+    const L = LIGHTS[light];
+    if (!L || !L.prompt) return '';
+    const temp = space === 'oficina' ? 'blanca neutra (4000 K)' : 'cálida (3000 K)';
+    return `- ILUMINACIÓN: ${L.prompt.replace('{temp}', temp)} La luminaria nueva se ve realmente instalada y a escala real, en la perspectiva de la cámara, integrada con el acabado del techo, elegante y proporcionada al espacio. No cambies ventanas ni otras luces.`;
+  }
+
+  /** items: [{ product, where: 'piso'|'muro'|'objeto', img }]; light: clave de LIGHTS */
+  function buildPrompt(items, space, dims, light) {
+    const lp = lightPrompt(light, space);
     const size = (p) => (p.formato ? ` (formato ${p.formato.replace(/x/i, ' × ')} cm)` : p.tile ? ` (formato ${fmtTile(p.tile)} cm)` : '');
     const lines = items.map((it, i) => {
       const p = it.product;
@@ -57,7 +83,7 @@
         return `- Imagen ${n} = SALPICADERO DE COCINA: "${p.name}"${size(p)}. Ponlo solo en la pared entre la cubierta y las alacenas (o hasta 60 cm sobre la cubierta), como se instala en una cocina real. No toques muebles, aparatos, ventanas ni el resto de las paredes.`;
       }
       if (it.where === 'muro') {
-        return `- Imagen ${n} = PAREDES Y TECHO: "${p.name}"${size(p)}. Recubre TODAS las paredes visibles Y TAMBIÉN EL TECHO completo, de esquina a esquina y del piso hasta el techo, con piezas reales siguiendo el plano de cada superficie (en el techo las juntas siguen su perspectiva hacia el fondo). Lámparas, rejillas, plafones, puertas, ventanas, pantallas, cuadros, apagadores y muebles quedan igual, encima del recubrimiento.`;
+        return `- Imagen ${n} = PAREDES Y TECHO: "${p.name}"${size(p)}. Recubre TODAS las paredes visibles Y TAMBIÉN EL TECHO completo, de esquina a esquina y del piso hasta el techo, con piezas reales siguiendo el plano de cada superficie (en el techo las juntas siguen su perspectiva hacia el fondo). ${lp ? 'Rejillas' : 'Lámparas, rejillas, plafones'}, puertas, ventanas, pantallas, cuadros, apagadores y muebles quedan igual, encima del recubrimiento.`;
       }
       const how = OBJ[p.cat] || 'Colócalo una sola vez, en el lugar más lógico del baño.';
       return `- Imagen ${n} = ${(OBJ_NAME[p.cat] || 'PRODUCTO').toUpperCase()}: "${p.name}"${p.formato ? ` (medidas ${p.formato})` : ''}. ${how}`;
@@ -66,14 +92,14 @@
     const medidas = dims && dims.l && dims.w ? `\n- El cuarto mide aprox. ${dims.l} × ${dims.w} m${dims.h ? ` y ${dims.h} m de alto` : ''}: calcula cuántas piezas caben y dibújalas a ese tamaño real, con juntas finas y rectas.` : '';
     return `Eres un fotógrafo y visualizador profesional de remodelación de interiores.
 La imagen 1 es la foto real de ${SPACE[space] || 'un espacio interior'} de un cliente. Edítala para mostrar cómo quedaría instalado con estos productos de la tienda Gilsa:
-${lines.join('\n')}
+${lines.join('\n')}${lp ? '\n' + lp : ''}
 
 Reglas (muy importante):
-- Es una EDICIÓN de la imagen 1: mismo encuadre, lente y posición de cámara, sin zoom ni recorte. Todo mueble, persona, lámpara y objeto queda en su lugar, tamaño y forma${objs ? ' (salvo los que se sustituyen).\n- Los productos de baño se ven realmente instalados: misma forma, color y acabado de su foto, tamaño real en proporción al cuarto, en la perspectiva de la cámara, apoyados o empotrados, con sombra de contacto, sin flotar ni verse recortados o pegados.' : '.'}
+- Es una EDICIÓN de la imagen 1: mismo encuadre, lente y posición de cámara, sin zoom ni recorte. Todo mueble, persona${lp ? '' : ', lámpara'} y objeto queda en su lugar, tamaño y forma${lp ? ' (la lámpara de techo cambia como se indica en ILUMINACIÓN)' : ''}${objs ? ' (salvo los que se sustituyen).\n- Los productos de baño se ven realmente instalados: misma forma, color y acabado de su foto, tamaño real en proporción al cuarto, en la perspectiva de la cámara, apoyados o empotrados, con sombra de contacto, sin flotar ni verse recortados o pegados.' : '.'}
 - Perspectiva: ubica las esquinas del cuarto (pared con pared, pared con piso y con techo). En el piso las juntas convergen al mismo punto de fuga que las líneas del cuarto; en cada pared siguen su plano y cambian de dirección justo en la esquina.
 - Bordes limpios: el material llega exacto a cada esquina y borde, sin huecos, manchas ni bordes difusos. Zoclo recto entre pared y piso.
 - Material real, no pintura: piezas individuales (losetas, tablas o paneles) con juntas finas, rectas y visibles, y una variación de tono muy ligera entre piezas, como en una instalación real; nunca una superficie lisa o borrosa. Copia el color, veteado, relieve y acabado de la foto del producto, pero úsala solo como muestra: no copies su fondo ni su luz.${medidas}
-- Luz: las mismas fuentes, dirección, intensidad y temperatura de color de la imagen 1. El material nuevo es más claro cerca de ventanas y lámparas, tiene sombras suaves en esquinas y bajo los muebles, y refleja las luces del cuarto solo si su acabado es brillante.
+- Luz: ${lp ? 'la luz de ventanas igual que en la imagen 1; la luz artificial sale de la luminaria nueva, con una exposición general parecida a la imagen 1.' : 'las mismas fuentes, dirección, intensidad y temperatura de color de la imagen 1.'} El material nuevo es más claro cerca de ventanas y lámparas, tiene sombras suaves en esquinas y bajo los muebles, y refleja las luces del cuarto solo si su acabado es brillante.
 - Debe parecer una FOTO REAL tomada con el mismo teléfono, no un render 3D: misma nitidez, grano, exposición y balance de blancos de la imagen 1. Sin colores saturados, superficies plásticas, brillo exagerado ni aspecto retocado. Lo que no se cambia queda idéntico a la imagen 1.
 - Sin texto, marcas de agua ni marcos.`;
   }
@@ -94,12 +120,12 @@ Reglas (muy importante):
   }
 
   // Edición con OpenAI (GPT Image): la foto del cliente va primero y luego las fotos de los productos.
-  async function generate({ photo, items, space, dims, loadImage }) {
+  async function generate({ photo, items, space, dims, light, loadImage }) {
     const url = endpoint();
     if (!url) throw new Error('IA no configurada');
     const fd = new FormData();
     fd.append('model', (window.VILLAGAR_CONFIG || {}).aiModel || 'gpt-image-2');
-    fd.append('prompt', buildPrompt(items, space, dims));
+    fd.append('prompt', buildPrompt(items, space, dims, light));
     fd.append('image[]', toBlob(photo, 1536), 'espacio.jpg');
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
@@ -119,5 +145,5 @@ Reglas (muy importante):
     return 'data:image/jpeg;base64,' + b64;
   }
 
-  window.AI = { enabled: () => !!endpoint(), generate, buildPrompt };
+  window.AI = { enabled: () => !!endpoint(), generate, buildPrompt, LIGHTS, REC_LIGHT };
 })();
