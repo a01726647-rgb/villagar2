@@ -6,7 +6,7 @@
 <title>Recorrido 3D · Villagar</title>
 <meta name="description" content="Recorre tu espacio en 3D, en tercera o primera persona, y prueba diferentes versiones de muebles, colores y estilos.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='6' fill='%2314261d'/%3E%3Cpath d='M11 11l9 18 9-18' fill='none' stroke='%23fff' stroke-width='2.4'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="tour/tour.css?v=47">
+<link rel="stylesheet" href="tour/tour.css?v=50">
 <script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js" } }</script>
 </head>
 <body data-mode="tercera">
@@ -96,8 +96,8 @@
     </section>
 
     <section class="tab" id="tab-plano" hidden>
-      <h3>Sube tu plano</h3>
-      <p class="small muted">Sube el plano del espacio (con medidas, de preferencia) y fotos de cada cuarto. La IA arma el modelo 3D y acomoda lo que ve en las fotos como la versión «Así está hoy».</p>
+      <h3 id="planH">Sube tu plano</h3>
+      <p class="small muted" id="planP">Sube el plano del espacio (con medidas, de preferencia) y fotos de cada cuarto. La IA arma el modelo 3D y acomoda lo que ve en las fotos como la versión «Así está hoy».</p>
       <form id="planForm" class="box">
         <label>Plano <input type="file" id="planFile" accept="image/*" required></label>
         <label>Fotos del espacio (hasta 6) <input type="file" id="photoFiles" accept="image/*" multiple></label>
@@ -173,8 +173,8 @@
       <button class="btn" id="saveLogin" type="button">Iniciar sesión para guardarlo en mi cuenta</button>
     </form>
   </dialog>
-<script src="config.js?v=45"></script>
-<script src="account.js?v=47"></script>
-<script type="module" src="tour/main.js?v=45"></script>
+<script src="config.js?v=50"></script>
+<script src="account.js?v=50"></script>
+<script type="module" src="tour/main.js?v=50"></script>
 </body>
 </html>

@@ -19,8 +19,14 @@ los proyectos se guardan solo en el dispositivo del cliente. Para activarlas (gr
    (En el panel: Worker → Settings → Bindings → Add → KV namespace, nombre de variable `DB`.)
 3. Vuelve a publicar el Worker: `npx wrangler deploy` (sube `src/index.js` **y** `src/accounts.js`).
 
-Listo: la página lo detecta sola. Las contraseñas se guardan cifradas (PBKDF2); cada proyecto guarda la foto,
+4. En `public/config.js` cambia `server: { accounts: false … }` a `accounts: true`.
+
+Listo. Las contraseñas se guardan cifradas (PBKDF2); cada proyecto guarda la foto,
 los productos, las medidas y la imagen final. Límite: 30 proyectos por cliente.
+
+> **Regla para que el cliente nunca vea un error:** cada función del servidor tiene un interruptor en
+> `public/config.js` → `server: { accounts, payments, planReading }`. Ponlo en `true` solo después de subir y probar
+> esa función en Cloudflare (lectura de planos: subir `src/plan.js` → `planReading: true`).
 
 ## Pago en línea con Stripe (anticipo)
 
@@ -30,6 +36,7 @@ con el catálogo (`src/pay.js`) y crea una sesión de Stripe Checkout; el dinero
 1. Stripe → Desarrolladores → Claves de API → copia la **clave secreta** (`sk_test_…` para pruebas, `sk_live_…` para cobrar de verdad).
 2. Cloudflare → Worker → Settings → Variables and Secrets → Add → **Secret** `STRIPE_SECRET_KEY`.
 3. Sube `src/index.js`, `src/accounts.js` **y** `src/pay.js` y da Deploy.
+4. En `public/config.js` cambia `payments: false` a `payments: true` dentro de `server`.
 Opcional: variable `DEPOSIT_PERCENT` (10 por defecto; 100 = cobrar el total; igual que `payments.depositPercent` en `public/config.js`).
 Tarjeta de prueba: 4242 4242 4242 4242, cualquier fecha futura y CVC.
 

@@ -1,5 +1,6 @@
 :root { --ink:#121413; --muted:#6c716e; --line:#e4e4df; --bg:#f6f6f3; --accent:#1f3d2f; --accent-soft:#e9efeb; --gold:#b59b6a; --warn:#a12a1c; --sans:"Inter",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html, body { margin: 0; height: 100%; overflow: hidden; }
 body { font: 400 14px/1.5 var(--sans); color: var(--ink); background: var(--bg); display: flex; flex-direction: column; }
 button, select, input { font: inherit; color: inherit; }
@@ -87,6 +88,19 @@ input[type=color] { width: 34px; height: 26px; padding: 0; border: 1px solid #d3
   body.panel-closed .t-panel, body.present .t-panel { margin: 0; display: none; }
   .t-top { gap: 8px; } .t-top .seg { order: 5; width: 100%; } .t-top .seg button { flex: 1; padding: 6px 4px; }
   .t-plan { display: none; } .sel-panel { top: auto; bottom: 60px; }
+  /* Celular: los botones de arriba se deslizan en una fila (sin salirse de la pantalla) */
+  .t-top { padding: 8px 10px; }
+  .t-actions { width: 100%; order: 4; overflow-x: auto; flex-wrap: nowrap; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding-bottom: 2px; }
+  .t-actions::-webkit-scrollbar { display: none; }
+  .t-actions .btn { white-space: nowrap; flex: none; padding: 7px 12px; }
+  /* Precio arriba en una sola línea; paredes debajo; la ayuda no tapa el control de caminar */
+  .quote-bar { left: 10px; right: 10px; max-width: none; padding: 6px 10px; flex-wrap: nowrap; }
+  .quote-bar span, .quote-bar small { display: none; }
+  .quote-bar b { font-size: 1.05rem; flex: 1; }
+  .walls { top: 60px; }
+  .g-head { flex-wrap: wrap; } .g-head b { flex: 1 1 calc(100% - 50px); } .g-head input { flex: 1 1 100%; order: 3; }
+  .hint { top: 104px; bottom: auto; font-size: .74rem; }
+  body[data-mode="primera"] .hint { top: 60px; }
 }
 /* Materiales y cotización */
 #shopBtn.on { background: var(--gold); border-color: var(--gold); color: #fff; }
