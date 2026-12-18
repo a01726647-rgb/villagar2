@@ -80,7 +80,10 @@
   const tester = testMode && (/[?&]prueba=1/.test(location.search) || sessionStorage.getItem('villagar-prueba') === '1');
   if (tester) { sessionStorage.setItem('villagar-prueba', '1'); btn.hidden = false; }
   // Pagos activados en config.js (server.payments = true) cuando el Worker ya tiene Stripe: el botón aparece para todos.
-  if ((cfg.server || {}).payments) { ready = true; btn.hidden = false; refresh(); }
+  const sp = (cfg.server || {}).payments;
+  if (sp === true) { ready = true; btn.hidden = false; refresh(); }
+  else if (sp === 'auto' && cfg.aiEndpoint) fetch(cfg.aiEndpoint.replace(/\/+$/, '') + '/checkout/status') // 400 = ya hay clave de Stripe; 503 = falta
+    .then((r) => { if (r.status === 400) { ready = true; btn.hidden = false; refresh(); } }).catch(() => {});
 
   // Regreso desde Stripe
   const q = new URLSearchParams(location.search);

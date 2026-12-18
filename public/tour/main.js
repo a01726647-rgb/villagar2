@@ -9,7 +9,11 @@ const $ = (s) => document.querySelector(s);
 const cfg = window.VILLAGAR_CONFIG || {};
 const srv = cfg.server || {};
 // El pago se muestra solo si está activado en config.js, o en modo de prueba con ?prueba=1 (los clientes no lo ven).
-const payOn = () => !!srv.payments || (!!(cfg.payments || {}).testMode && (/[?&]prueba=1/.test(location.search) || sessionStorage.getItem('villagar-prueba') === '1'));
+// Pagos reales: true = siempre; 'auto' = solo si el Worker ya tiene la clave de Stripe (si no, pago simulado).
+let payLive = srv.payments === true;
+if (srv.payments === 'auto' && cfg.aiEndpoint) fetch(cfg.aiEndpoint.replace(/\/+$/, '') + '/checkout/status')
+  .then((r) => { payLive = r.status === 400; if (payLive && typeof renderQuote === 'function') renderQuote(); }).catch(() => {});
+const payOn = () => payLive || (!!(cfg.payments || {}).testMode && (/[?&]prueba=1/.test(location.search) || sessionStorage.getItem('villagar-prueba') === '1'));
 if (/[?&]prueba=1/.test(location.search)) sessionStorage.setItem('villagar-prueba', '1');
 const KEY = 'villagar-3d-v1';
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -681,7 +685,7 @@ function renderQuote() {
   };
 }
 async function payDeposit(ls, t) {
-  if (!srv.payments) return simulatePay(ls, t); // Stripe aún no está activo en el servidor: pago simulado (no cobra nada)
+  if (!payLive) return simulatePay(ls, t); // Stripe aún no está activo en el servidor: pago simulado (no cobra nada)
   const btn = $('#qPay'), api = (cfg.aiEndpoint || '').replace(/\/+$/, '');
   const merged = new Map();
   for (const x of ls) { const k = x.p.id + '|' + x.kind, m = merged.get(k); if (m) m.qty += x.qty; else merged.set(k, { id: x.p.id, qty: +x.qty.toFixed(2), kind: x.kind }); }
@@ -691,7 +695,7 @@ async function payDeposit(ls, t) {
     const j = await r.json().catch(() => ({}));
     if (j.url) { location.href = j.url; return; }
     if ([404, 405, 501, 500].includes(r.status) || !r.ok) throw new Error(/producto|cotizaci/i.test(j.error?.message || '') ? j.error.message : 'Modo de prueba: el pago en línea todavía no está activado en el servidor (falta STRIPE_SECRET_KEY y pay.js en Cloudflare). La cotización sí está lista.');
-  } catch (e) { if (srv.payments) { btn.textContent = 'No se pudo abrir el pago · usa WhatsApp'; await new Promise((r) => setTimeout(r, 3500)); } else alert(e.message || 'No se pudo abrir el pago.'); }
+  } catch (e) { if (payLive) { btn.textContent = 'No se pudo abrir el pago · usa WhatsApp'; await new Promise((r) => setTimeout(r, 3500)); } else alert(e.message || 'No se pudo abrir el pago.'); }
   btn.disabled = false; btn.textContent = `Pagar anticipo ${money.format(t.deposit)}`;
 }
 
